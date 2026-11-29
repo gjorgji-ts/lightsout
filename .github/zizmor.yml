@@ -1,0 +1,5 @@
+rules:
+  # GitHub added the `$/` self-repository syntax in July 2026. Its support in
+  # `jobs.<id>.uses` is unknown, so keep `./`.
+  self-repository:
+    disable: true

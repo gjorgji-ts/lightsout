@@ -9,7 +9,9 @@ Thanks for your interest. This guide covers a local development environment, the
 - [Kind](https://kind.sigs.k8s.io/), for the e2e tests
 - Docker, for image builds and the e2e tests
 
-`make` downloads every other tool into `./bin/`, including controller-gen, kustomize, golangci-lint and setup-envtest.
+`make` downloads every other tool into `./bin/`, including controller-gen, kustomize, golangci-lint, setup-envtest, helm and gitleaks.
+
+The [dev container](#dev-container) has all of these tools.
 
 ## Setting up
 
@@ -20,6 +22,40 @@ git clone https://github.com/gjorgji-ts/lightsout.git
 cd lightsout
 make build
 ```
+
+## Dev container
+
+`.devcontainer/` defines a container with every tool this project needs, including Docker and Kind. Open it in Zed or VS Code, or with the [dev container CLI](https://github.com/devcontainers/cli):
+
+```bash
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . make test
+```
+
+The container shares `.git/hooks` with your machine. Install the Git hooks where you run `git commit`.
+
+## Git hooks
+
+Use [prek](https://prek.j178.dev) or [pre-commit](https://pre-commit.com) 4.4 or later. Both read `.pre-commit-config.yaml`. Install one of them, then install the hooks:
+
+```bash
+brew install prek    # or: pipx install pre-commit
+prek install         # or: pre-commit install
+```
+
+The hooks run at three points:
+
+- On commit, they run file checks, golangci-lint, the workflow linters, a secret scan and a generated-code drift check.
+- On the commit message, they check the [Conventional Commits](https://www.conventionalcommits.org/) format.
+- On push, they run `make test`. When `go.mod` or `go.sum` changed, they also run the license check and govulncheck.
+
+Run every hook on all files:
+
+```bash
+prek run --all-files    # or: pre-commit run --all-files
+```
+
+`--no-verify` skips the hooks for one commit or push. CI still runs them.
 
 ## Running the tests
 
@@ -38,6 +74,8 @@ The e2e suite needs Kind. It creates a cluster named `lightsout-test-e2e` if one
 ```bash
 make test-e2e
 ```
+
+If you use Docker Desktop, apply the [Kind settings for Docker Desktop](https://kind.sigs.k8s.io/docs/user/quick-start/#settings-for-docker-desktop).
 
 The run tears the cluster down afterwards. To keep it for debugging, set `SKIP_CLEANUP=true`, or call the targets yourself:
 

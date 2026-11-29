@@ -1,0 +1,111 @@
+# Git hooks for prek (https://prek.j178.dev) and pre-commit (https://pre-commit.com).
+# Keep this file compatible with both tools: no `repo: builtin`, no prek-only keys.
+# Local hooks call make targets, so the Makefile pins the tool versions.
+# Update the remote hooks with `prek update --freeze` or `pre-commit autoupdate --freeze`.
+minimum_pre_commit_version: "4.4.0"
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+exclude: ^(bin|dist)/|zz_generated|^config/crd/bases/|^charts/lightsout/crds/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        args: [--maxkb=512]
+      - id: detect-private-key
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        # Helm templates hold Go template syntax and do not parse as YAML.
+        exclude: ^charts/lightsout/templates/
+      - id: check-json
+      - id: check-toml
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 745eface02aef23e168a8afb6b5737818efbea95 # frozen: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: golangci-lint
+        name: golangci-lint
+        language: unsupported
+        entry: make lint
+        types: [go]
+        pass_filenames: false
+
+      - id: verify-generated
+        name: generated code and chart CRDs are in sync
+        language: unsupported
+        entry: make verify-generated
+        # RBAC markers live in any Go file, not only in api/.
+        files: \.go$
+        pass_filenames: false
+
+      - id: helm-rbac-check
+        name: Helm chart RBAC matches config/rbac
+        language: unsupported
+        entry: make helm-rbac-check
+        files: ^(config/rbac/role\.yaml|charts/lightsout/templates/clusterrole\.yaml)$
+        pass_filenames: false
+
+      - id: helm-lint
+        name: helm lint
+        language: unsupported
+        entry: make helm-lint
+        files: ^charts/lightsout/
+        pass_filenames: false
+
+      - id: conventional-commit
+        name: Conventional Commits message
+        language: unsupported
+        entry: hack/check-commit-msg.sh
+        stages: [commit-msg]
+
+      - id: unit-tests
+        name: make test
+        language: unsupported
+        entry: make test
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+
+      - id: license-check
+        name: dependency licenses
+        language: unsupported
+        entry: make license-check
+        files: ^go\.(mod|sum)$
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: govulncheck
+        name: govulncheck
+        language: unsupported
+        entry: make govulncheck
+        files: ^go\.(mod|sum)$
+        pass_filenames: false
+        stages: [pre-push]

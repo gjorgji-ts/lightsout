@@ -144,6 +144,29 @@ test-e2e-operator: check-operator-arg setup-test-e2e manifests generate fmt vet 
 lint: golangci-lint helm-rbac-check ## Run golangci-lint linter and verify Helm chart RBAC rules.
 	"$(GOLANGCI_LINT)" run
 
+.PHONY: helm-lint
+helm-lint: helm ## Lint the Helm chart.
+	"$(HELM)" lint charts/lightsout
+
+GENERATED_PATHS = ':(glob)api/**/zz_generated.*' config/crd/bases/ config/rbac/ charts/lightsout/crds/
+
+.PHONY: verify-generated
+verify-generated: generate helm-crds ## Fail if generated code or the chart CRDs differ from the committed files.
+	git diff --exit-code -- $(GENERATED_PATHS)
+	@untracked=$$(git ls-files --others --exclude-standard -- $(GENERATED_PATHS)); \
+	if [ -n "$$untracked" ]; then echo "Generated files not added to git:"; echo "$$untracked"; exit 1; fi
+
+# Commit range for secrets-scan. CI sets it to the pull request commits.
+SECRETS_RANGE ?= origin/main..HEAD
+
+.PHONY: secrets-scan
+secrets-scan: gitleaks ## Scan the commits in SECRETS_RANGE for secrets.
+	"$(GITLEAKS)" git --redact --verbose --log-opts="$(SECRETS_RANGE)"
+
+.PHONY: govulncheck
+govulncheck: ## Report known vulnerabilities that the code reaches.
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
 .PHONY: lint-fix
 lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
 	"$(GOLANGCI_LINT)" run --fix
@@ -254,6 +277,8 @@ CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
 GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
 GO_LICENSES ?= $(LOCALBIN)/go-licenses
+GITLEAKS ?= $(LOCALBIN)/gitleaks
+HELM ?= $(LOCALBIN)/helm
 
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.7.1
@@ -271,6 +296,11 @@ ENVTEST_K8S_VERSION ?= $(shell v='$(call gomodver,k8s.io/api)'; \
 
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GO_LICENSES_VERSION ?= v1.6.0
+# Keep GITLEAKS_VERSION in sync with the gitleaks rev in .pre-commit-config.yaml.
+GITLEAKS_VERSION ?= v8.30.1
+GOVULNCHECK_VERSION ?= v1.10.0
+# Keep HELM_VERSION in sync with azure/setup-helm in .github/workflows/main-release.yml.
+HELM_VERSION ?= v4.3.1
 
 # KIND_NODE_VERSION pins the Kind node image for e2e (e.g. v1.37.0). Empty = kind binary default.
 # Set to match ENVTEST_K8S_VERSION once the installed kind binary publishes that node image.
@@ -307,6 +337,23 @@ $(GOLANGCI_LINT): $(LOCALBIN)
 go-licenses: $(GO_LICENSES) ## Download go-licenses locally if necessary.
 $(GO_LICENSES): $(LOCALBIN)
 	$(call go-install-tool,$(GO_LICENSES),github.com/google/go-licenses,$(GO_LICENSES_VERSION))
+
+.PHONY: gitleaks
+gitleaks: $(GITLEAKS) ## Download gitleaks locally if necessary.
+$(GITLEAKS): $(LOCALBIN)
+	$(call go-install-tool,$(GITLEAKS),github.com/zricethezav/gitleaks/v8,$(GITLEAKS_VERSION))
+
+.PHONY: helm
+helm: $(HELM) ## Download helm locally if necessary.
+$(HELM): $(LOCALBIN)
+	@[ -f "$(HELM)-$(HELM_VERSION)" ] && [ "$$(readlink -- "$(HELM)" 2>/dev/null)" = "$(HELM)-$(HELM_VERSION)" ] || { \
+	set -e; \
+	platform=$$(go env GOOS)-$$(go env GOARCH); \
+	echo "Downloading helm $(HELM_VERSION)"; \
+	curl -fsSL "https://get.helm.sh/helm-$(HELM_VERSION)-$$platform.tar.gz" | tar -xzO "$$platform/helm" > "$(HELM)-$(HELM_VERSION)"; \
+	chmod +x "$(HELM)-$(HELM_VERSION)"; \
+	} ;\
+	ln -sf "$$(realpath "$(HELM)-$(HELM_VERSION)")" "$(HELM)"
 
 # go-install-tool will 'go install' any package with custom target and name of binary, if it doesn't exist
 # $1 - target path with name of binary
