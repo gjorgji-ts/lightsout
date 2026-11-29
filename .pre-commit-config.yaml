@@ -1,6 +1,6 @@
 # Git hooks for prek (https://prek.j178.dev) and pre-commit (https://pre-commit.com).
 # Keep this file compatible with both tools: no `repo: builtin`, no prek-only keys.
-# Local hooks call make targets, so tool versions stay pinned in the Makefile.
+# Local hooks call make targets, so the Makefile pins the tool versions.
 # Update the remote hooks with `prek update --freeze` or `pre-commit autoupdate --freeze`.
 minimum_pre_commit_version: "4.4.0"
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
@@ -52,9 +52,9 @@ repos:
   - repo: local
     hooks:
       - id: golangci-lint
-        name: golangci-lint (changed code)
+        name: golangci-lint
         language: unsupported
-        entry: make lint-new
+        entry: make lint
         types: [go]
         pass_filenames: false
 
@@ -62,7 +62,8 @@ repos:
         name: generated code and chart CRDs are in sync
         language: unsupported
         entry: make verify-generated
-        files: ^api/
+        # RBAC markers live in any Go file, not only in api/.
+        files: \.go$
         pass_filenames: false
 
       - id: helm-rbac-check
@@ -75,15 +76,14 @@ repos:
       - id: helm-lint
         name: helm lint
         language: unsupported
-        entry: helm lint charts/lightsout
+        entry: make helm-lint
         files: ^charts/lightsout/
         pass_filenames: false
 
       - id: conventional-commit
         name: Conventional Commits message
-        language: pygrep
-        entry: '\A((feat|fix|chore|ci|docs|refactor|test|perf|build|style|revert)(\([\w./-]+\))?!?: .+|Merge |Revert "|fixup! |squash! )'
-        args: [--negate]
+        language: unsupported
+        entry: hack/check-commit-msg.sh
         stages: [commit-msg]
 
       - id: unit-tests
@@ -105,7 +105,7 @@ repos:
       - id: govulncheck
         name: govulncheck
         language: unsupported
-        entry: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        entry: make govulncheck
         files: ^go\.(mod|sum)$
         pass_filenames: false
         stages: [pre-push]

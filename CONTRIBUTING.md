@@ -9,9 +9,9 @@ Thanks for your interest. This guide covers a local development environment, the
 - [Kind](https://kind.sigs.k8s.io/), for the e2e tests
 - Docker, for image builds and the e2e tests
 
-`make` downloads every other tool into `./bin/`, including controller-gen, kustomize, golangci-lint and setup-envtest.
+`make` downloads every other tool into `./bin/`, including controller-gen, kustomize, golangci-lint, setup-envtest, helm and gitleaks.
 
-The [dev container](#dev-container) has every tool except Docker and Kind.
+The [dev container](#dev-container) has all of these tools.
 
 ## Setting up
 
@@ -25,30 +25,14 @@ make build
 
 ## Dev container
 
-The dev container has Go 1.27, kubectl, Helm, kubebuilder and prek. `.devcontainer/post-install.sh` pins the tool versions and installs the Git hooks.
-
-Use it for `make build`, `make test`, `make lint` and the Git hooks. It has no Docker, so run `make docker-build` and the e2e tests on your machine.
-
-Open it with one of these:
-
-- Zed: select **Open in Container**, or run **Project: Open Remote**.
-- VS Code: run **Dev Containers: Reopen in Container**.
-- The [dev container CLI](https://github.com/devcontainers/cli):
-
-  ```bash
-  devcontainer up --workspace-folder .
-  devcontainer exec --workspace-folder . make test
-  ```
-
-`bin/` and the Go caches are in Docker volumes, because host binaries do not run in Linux. To clear them, remove the `lightsout-bin`, `lightsout-gomodcache` and `lightsout-gocache` volumes.
-
-After you change `.devcontainer/`, rebuild the container:
+`.devcontainer/` defines a container with every tool this project needs, including Docker and Kind. Open it in Zed or VS Code, or with the [dev container CLI](https://github.com/devcontainers/cli):
 
 ```bash
-devcontainer up --workspace-folder . --remove-existing-container
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . make test
 ```
 
-Zed does not rebuild the container after a change. Remove the container, then open the project again.
+The container shares `.git/hooks` with your machine. Install the Git hooks where you run `git commit`.
 
 ## Git hooks
 
@@ -90,6 +74,8 @@ The e2e suite needs Kind. It creates a cluster named `lightsout-test-e2e` if one
 ```bash
 make test-e2e
 ```
+
+If you use Docker Desktop, apply the [Kind settings for Docker Desktop](https://kind.sigs.k8s.io/docs/user/quick-start/#settings-for-docker-desktop).
 
 The run tears the cluster down afterwards. To keep it for debugging, set `SKIP_CLEANUP=true`, or call the targets yourself:
 

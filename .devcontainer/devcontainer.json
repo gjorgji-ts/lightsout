@@ -1,10 +1,18 @@
 {
   "name": "LightsOut",
   "image": "golang:1.27",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
+      "moby": false
+    },
+    "ghcr.io/mpriscella/features/kind:1": {
+      "version": "v0.33.0"
+    }
+  },
   "mounts": [
-    "source=lightsout-bin,target=${containerWorkspaceFolder}/bin,type=volume",
-    "source=lightsout-gomodcache,target=/go/pkg/mod,type=volume",
-    "source=lightsout-gocache,target=/root/.cache/go-build,type=volume"
+    "source=lightsout-bin-${devcontainerId},target=${containerWorkspaceFolder}/bin,type=volume",
+    "source=lightsout-gomodcache-${devcontainerId},target=/go/pkg/mod,type=volume",
+    "source=lightsout-gocache-${devcontainerId},target=/root/.cache/go-build,type=volume"
   ],
   "customizations": {
     "vscode": {
