@@ -25,4 +25,3 @@ resources:
 - lightsoutschedule_admin_role.yaml
 - lightsoutschedule_editor_role.yaml
 - lightsoutschedule_viewer_role.yaml
-

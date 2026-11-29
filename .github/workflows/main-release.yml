@@ -27,12 +27,15 @@ jobs:
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write # tag push only
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           fetch-tags: true
           token: ${{ steps.app-token.outputs.token }}
+          # The tag push passes the token in its URL. Do not leave it in .git/config for later steps.
+          persist-credentials: false
 
       - name: Calculate version
         id: version
@@ -69,8 +72,8 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         with:
           go-version-file: "go.mod"
-          cache: true
-          cache-dependency-path: go.sum
+          # No cache. A poisoned cache would go into the signed release artifacts.
+          cache: false
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         if: steps.check.outputs.skip == 'false'
@@ -122,13 +125,13 @@ jobs:
         run: |
           CHART_NAME=lightsout
 
-          helm package ./charts/$CHART_NAME --version "$VERSION"
+          helm package "./charts/$CHART_NAME" --version "$VERSION"
 
           helm registry login ghcr.io \
             --username "$ACTOR" \
             --password "$TOKEN"
 
-          helm push ./$CHART_NAME-$VERSION.tgz \
+          helm push "./$CHART_NAME-$VERSION.tgz" \
             "oci://ghcr.io/$OWNER/charts"
 
       - name: Install crane

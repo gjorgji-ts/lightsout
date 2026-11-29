@@ -144,6 +144,14 @@ test-e2e-operator: check-operator-arg setup-test-e2e manifests generate fmt vet 
 lint: golangci-lint helm-rbac-check ## Run golangci-lint linter and verify Helm chart RBAC rules.
 	"$(GOLANGCI_LINT)" run
 
+.PHONY: lint-new
+lint-new: golangci-lint ## Run golangci-lint only on code changed since HEAD.
+	"$(GOLANGCI_LINT)" run --new-from-rev=HEAD
+
+.PHONY: verify-generated
+verify-generated: generate helm-crds ## Fail if generated code or the chart CRDs differ from the committed files.
+	git diff --exit-code -- api/ config/crd/bases/ charts/lightsout/crds/
+
 .PHONY: lint-fix
 lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
 	"$(GOLANGCI_LINT)" run --fix

@@ -21,6 +21,29 @@ cd lightsout
 make build
 ```
 
+## Git hooks
+
+Use [prek](https://prek.j178.dev) or [pre-commit](https://pre-commit.com) 4.4 or later. Both read `.pre-commit-config.yaml`. Install one of them, then install the hooks:
+
+```bash
+brew install prek    # or: pipx install pre-commit
+prek install         # or: pre-commit install
+```
+
+The hooks run at three points:
+
+- On commit, they run file checks, golangci-lint, the workflow linters, a secret scan and a generated-code drift check.
+- On the commit message, they check the [Conventional Commits](https://www.conventionalcommits.org/) format.
+- On push, they run `make test`. When `go.mod` or `go.sum` changed, they also run the license check and govulncheck.
+
+Run every hook on all files:
+
+```bash
+prek run --all-files    # or: pre-commit run --all-files
+```
+
+`--no-verify` skips the hooks for one commit or push. CI still runs them.
+
 ## Running the tests
 
 ### Unit and integration
