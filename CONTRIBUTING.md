@@ -11,6 +11,8 @@ Thanks for your interest. This guide covers a local development environment, the
 
 `make` downloads every other tool into `./bin/`, including controller-gen, kustomize, golangci-lint and setup-envtest.
 
+The [dev container](#dev-container) has every tool except Docker and Kind.
+
 ## Setting up
 
 Clone the repository and check that it builds:
@@ -20,6 +22,33 @@ git clone https://github.com/gjorgji-ts/lightsout.git
 cd lightsout
 make build
 ```
+
+## Dev container
+
+The dev container has Go 1.27, kubectl, Helm, kubebuilder and prek. `.devcontainer/post-install.sh` pins the tool versions and installs the Git hooks.
+
+Use it for `make build`, `make test`, `make lint` and the Git hooks. It has no Docker, so run `make docker-build` and the e2e tests on your machine.
+
+Open it with one of these:
+
+- Zed: select **Open in Container**, or run **Project: Open Remote**.
+- VS Code: run **Dev Containers: Reopen in Container**.
+- The [dev container CLI](https://github.com/devcontainers/cli):
+
+  ```bash
+  devcontainer up --workspace-folder .
+  devcontainer exec --workspace-folder . make test
+  ```
+
+`bin/` and the Go caches are in Docker volumes, because host binaries do not run in Linux. To clear them, remove the `lightsout-bin`, `lightsout-gomodcache` and `lightsout-gocache` volumes.
+
+After you change `.devcontainer/`, rebuild the container:
+
+```bash
+devcontainer up --workspace-folder . --remove-existing-container
+```
+
+Zed does not rebuild the container after a change. Remove the container, then open the project again.
 
 ## Git hooks
 

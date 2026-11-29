@@ -1,14 +1,10 @@
 {
-  "name": "Kubebuilder DevContainer",
-  "image": "golang:1.24",
-  "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      "moby": false
-    },
-    "ghcr.io/devcontainers/features/git:1": {}
-  },
-  "runArgs": [
-    "--network=host"
+  "name": "LightsOut",
+  "image": "golang:1.27",
+  "mounts": [
+    "source=lightsout-bin,target=${containerWorkspaceFolder}/bin,type=volume",
+    "source=lightsout-gomodcache,target=/go/pkg/mod,type=volume",
+    "source=lightsout-gocache,target=/root/.cache/go-build,type=volume"
   ],
   "customizations": {
     "vscode": {
@@ -16,9 +12,12 @@
         "terminal.integrated.shell.linux": "/bin/bash"
       },
       "extensions": [
-        "ms-kubernetes-tools.vscode-kubernetes-tools",
-        "ms-azuretools.vscode-docker"
+        "golang.go",
+        "ms-kubernetes-tools.vscode-kubernetes-tools"
       ]
+    },
+    "zed": {
+      "extensions": ["helm", "dockerfile", "make"]
     }
   },
   "onCreateCommand": "bash .devcontainer/post-install.sh"
