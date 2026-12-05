@@ -26,7 +26,7 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// PeriodResult contains the calculated period state and transition times
+// PeriodResult contains the calculated period state and transition times.
 type PeriodResult struct {
 	State         string
 	NextUpscale   time.Time
@@ -35,19 +35,19 @@ type PeriodResult struct {
 	LastDownscale time.Time
 }
 
-// cachedPeriod stores a cached period result with its validity window
+// cachedPeriod stores a cached period result with its validity window.
 type cachedPeriod struct {
 	result     *PeriodResult
 	validUntil time.Time
 }
 
-// periodCache is a global cache for period calculations
+// periodCache is a global cache for period calculations.
 var (
 	periodCache   = make(map[string]*cachedPeriod)
 	periodCacheMu sync.RWMutex
 )
 
-// scheduleFrequency represents how often a cron schedule triggers
+// scheduleFrequency represents how often a cron schedule triggers.
 type scheduleFrequency int
 
 const (
@@ -59,7 +59,7 @@ const (
 	frequencyRare                             // Less frequent than monthly
 )
 
-// generateCacheKey creates a unique key for the cache based on schedule specs
+// generateCacheKey creates a unique key for the cache based on schedule specs.
 func generateCacheKey(upscaleCron, downscaleCron, timezone string) string {
 	h := sha256.New()
 	h.Write([]byte(upscaleCron))
@@ -68,7 +68,7 @@ func generateCacheKey(upscaleCron, downscaleCron, timezone string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-// getCachedPeriod retrieves a cached period result if valid
+// getCachedPeriod retrieves a cached period result if valid.
 func getCachedPeriod(key string, now time.Time) (*PeriodResult, bool) {
 	periodCacheMu.RLock()
 	defer periodCacheMu.RUnlock()
@@ -86,7 +86,7 @@ func getCachedPeriod(key string, now time.Time) (*PeriodResult, bool) {
 	return cached.result, true
 }
 
-// setCachedPeriod stores a period result in the cache
+// setCachedPeriod stores a period result in the cache.
 func setCachedPeriod(key string, result *PeriodResult) {
 	periodCacheMu.Lock()
 	defer periodCacheMu.Unlock()
@@ -110,7 +110,7 @@ func ClearPeriodCache() {
 	periodCache = make(map[string]*cachedPeriod)
 }
 
-// analyzeScheduleFrequency estimates how often a cron schedule triggers
+// analyzeScheduleFrequency estimates how often a cron schedule triggers.
 func analyzeScheduleFrequency(cronExpr string) scheduleFrequency {
 	fields := strings.Fields(cronExpr)
 	if len(fields) != 5 {
@@ -159,7 +159,7 @@ func analyzeScheduleFrequency(cronExpr string) scheduleFrequency {
 	return frequencyRare
 }
 
-// getSearchWindow returns the duration to search backwards based on frequency
+// getSearchWindow returns the duration to search backwards based on frequency.
 func getSearchWindow(freq scheduleFrequency) time.Duration {
 	switch freq {
 	case frequencyMinute:
@@ -179,7 +179,7 @@ func getSearchWindow(freq scheduleFrequency) time.Duration {
 	}
 }
 
-// CalculatePeriod determines if we're in an up or down period based on cron expressions
+// CalculatePeriod determines if we're in an up or down period based on cron expressions.
 func CalculatePeriod(upscaleCron, downscaleCron, timezone string, now time.Time) (*PeriodResult, error) {
 	// Check cache first
 	cacheKey := generateCacheKey(upscaleCron, downscaleCron, timezone)
@@ -204,14 +204,12 @@ func CalculatePeriod(upscaleCron, downscaleCron, timezone string, now time.Time)
 		return nil, fmt.Errorf("invalid downscale cron %q: %w", downscaleCron, err)
 	}
 
-	// Convert now to the specified timezone
 	nowInTz := now.In(loc)
 
 	// Find the last upscale and downscale times by searching backwards
 	lastUpscale := findLastOccurrence(upscaleSched, upscaleCron, nowInTz)
 	lastDownscale := findLastOccurrence(downscaleSched, downscaleCron, nowInTz)
 
-	// Find next occurrences
 	nextUpscale := upscaleSched.Next(nowInTz)
 	nextDownscale := downscaleSched.Next(nowInTz)
 
@@ -239,7 +237,7 @@ func CalculatePeriod(upscaleCron, downscaleCron, timezone string, now time.Time)
 }
 
 // findLastOccurrence finds the most recent time the schedule would have triggered
-// using an adaptive search window based on the cron expression frequency
+// using an adaptive search window based on the cron expression frequency.
 func findLastOccurrence(sched cron.Schedule, cronExpr string, from time.Time) time.Time {
 	// Analyze the schedule frequency to determine optimal search window
 	freq := analyzeScheduleFrequency(cronExpr)

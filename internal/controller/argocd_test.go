@@ -35,7 +35,7 @@ import (
 	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
 
-// Helper to create an unstructured ArgoCD Application for tests
+// Helper to create an unstructured ArgoCD Application for tests.
 func newArgoCDApp(name, destNamespace string, labels map[string]string) *unstructured.Unstructured {
 	app := &unstructured.Unstructured{}
 	app.SetGroupVersionKind(schema.GroupVersionKind{

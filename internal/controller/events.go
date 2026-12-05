@@ -111,7 +111,7 @@ func recordAlwaysOnNamespaceEvents(recorder events.EventRecorder, scheduleObj ru
 		return
 	}
 	for _, ns := range namespaces {
-		recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, "Skip",
+		recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, constants.EventActionSkip,
 			"Namespace %q left running: the %s annotation is set", ns, constants.AlwaysOnAnnotation)
 	}
 }

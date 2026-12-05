@@ -265,7 +265,7 @@ spec:
 	})
 })
 
-// Helper function for creating namespaces with labels
+// Helper function for creating namespaces with labels.
 func createNamespaceWithLabels(name string, labels map[string]string) {
 	cmd := exec.Command("kubectl", "create", "ns", name)
 	_, _ = utils.Run(cmd) // Ignore error if exists

@@ -46,7 +46,7 @@ const (
 	skipReasonAlwaysOn = "always-on"
 )
 
-// ScaleResult contains the result of a scaling operation
+// ScaleResult contains the result of a scaling operation.
 type ScaleResult struct {
 	Skipped       bool
 	SkipReason    string
@@ -84,15 +84,14 @@ func scaleReplicas(ctx context.Context, c client.Client, obj client.Object, kind
 }
 
 func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, kind string, replicas *int32, scheduleName, managedBy, originalReplicas string, hpaList *unstructured.UnstructuredList, logger logr.Logger) (*ScaleResult, error) {
-	// Skip if managed by different schedule
 	if managedBy != "" && managedBy != scheduleName {
-		logger.Info("skipping workload: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped workload", "reason", "managed by another schedule", "managedBy", managedBy)
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
 	}
 
 	// Skip if already scaled down (has original-replicas annotation)
 	if originalReplicas != "" {
-		logger.V(1).Info("skipping workload: already scaled down")
+		logger.V(1).Info("Skipped workload", "reason", "already scaled down")
 		return &ScaleResult{Skipped: true, SkipReason: "already scaled down"}, nil
 	}
 
@@ -104,14 +103,14 @@ func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, 
 	// to claim.
 	currentReplicas := ptr.Deref(replicas, 1)
 	if currentReplicas == 0 {
-		logger.V(1).Info("skipping workload: already at 0 replicas (user-managed)")
+		logger.V(1).Info("Skipped workload", "reason", "already at 0 replicas, user-managed")
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonUserParked}, nil
 	}
 
 	// Disable HPA scale-up before zeroing replicas to prevent HPA fight-back.
 	// Non-fatal: log the error and continue so workload scaling is never blocked.
 	if hpaErr := PatchHPAForDownscale(ctx, c, hpaList, obj.GetNamespace(), kind, obj.GetName(), scheduleName); hpaErr != nil {
-		logger.Error(hpaErr, "failed to patch HPA for downscale, continuing")
+		logger.Error(hpaErr, "Could not patch HPA for downscale, continued")
 	}
 
 	// Scale down.
@@ -131,7 +130,7 @@ func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, 
 		return nil, err
 	}
 
-	logger.Info("scaled down workload", "from", currentReplicas, "to", 0)
+	logger.Info("Scaled down workload", "from", currentReplicas, "to", 0)
 	return &ScaleResult{
 		PreviousValue: strconv.Itoa(int(currentReplicas)),
 		NewValue:      "0",
@@ -146,26 +145,23 @@ func scaleReplicasUp(ctx context.Context, c client.Client, obj client.Object, ki
 	// annotation, which is the genuine skip case.
 	if originalReplicas == "" {
 		if hpaErr := RestoreHPA(ctx, c, hpaList, obj.GetNamespace(), kind, obj.GetName(), scheduleName); hpaErr != nil {
-			logger.Error(hpaErr, "failed to restore HPA during skip check, continuing")
+			logger.Error(hpaErr, "Could not restore HPA during skip check, continued")
 		}
-		logger.V(1).Info("skipping workload: no original-replicas annotation")
+		logger.V(1).Info("Skipped workload", "reason", "no original-replicas annotation")
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonNotManaged}, nil
 	}
 
-	// Skip if managed by different schedule
 	if managedBy != "" && managedBy != scheduleName {
-		logger.Info("skipping workload: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped workload", "reason", "managed by another schedule", "managedBy", managedBy)
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
 	}
 
-	// Parse original replicas
 	replicas, err := strconv.ParseInt(originalReplicas, 10, 32)
 	if err != nil {
-		logger.Info("invalid original-replicas annotation, defaulting to 1", "value", originalReplicas)
+		logger.Info("Found invalid original-replicas annotation, used 1", "value", originalReplicas)
 		replicas = 1
 	}
 
-	// Scale up
 	if replicas < math.MinInt32 || replicas > math.MaxInt32 {
 		return nil, fmt.Errorf("original replicas value %d overflows int32", replicas)
 	}
@@ -180,10 +176,10 @@ func scaleReplicasUp(ctx context.Context, c client.Client, obj client.Object, ki
 
 	// Restore HPA minReplicas after replica write. Non-fatal.
 	if hpaErr := RestoreHPA(ctx, c, hpaList, obj.GetNamespace(), kind, obj.GetName(), scheduleName); hpaErr != nil {
-		logger.Error(hpaErr, "failed to restore HPA after upscale, continuing")
+		logger.Error(hpaErr, "Could not restore HPA after upscale, continued")
 	}
 
-	logger.Info("scaled up workload", "from", 0, "to", replicas)
+	logger.Info("Scaled up workload", "from", 0, "to", replicas)
 	return &ScaleResult{
 		PreviousValue: "0",
 		NewValue:      strconv.FormatInt(replicas, 10),
@@ -226,7 +222,7 @@ func listManagedCronJobs(ctx context.Context, c client.Client, namespace, schedu
 	return list.Items, nil
 }
 
-// ScaleCronJob suspends or resumes a cronjob based on the period
+// ScaleCronJob suspends or resumes a cronjob based on the period.
 func ScaleCronJob(ctx context.Context, c client.Client, cj *batchv1.CronJob, scheduleName string, scaleUp bool) (*ScaleResult, error) {
 	logger := log.FromContext(ctx).WithValues("cronjob", cj.Name, "namespace", cj.Namespace)
 
@@ -244,24 +240,22 @@ func ScaleCronJob(ctx context.Context, c client.Client, cj *batchv1.CronJob, sch
 }
 
 func scaleCronJobDown(ctx context.Context, c client.Client, cj *batchv1.CronJob, scheduleName, managedBy, originalSuspend string, logger logr.Logger) (*ScaleResult, error) {
-	// Skip if managed by different schedule
 	if managedBy != "" && managedBy != scheduleName {
-		logger.Info("skipping cronjob: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped CronJob", "reason", "managed by another schedule", "managedBy", managedBy)
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
 	}
 
 	// Skip if already has annotation (already managed)
 	if originalSuspend != "" {
-		logger.V(1).Info("skipping cronjob: already managed")
+		logger.V(1).Info("Skipped CronJob", "reason", "already managed")
 		return &ScaleResult{Skipped: true, SkipReason: "already managed"}, nil
 	}
 
-	// Check current suspend state
 	isSuspended := cj.Spec.Suspend != nil && *cj.Spec.Suspend
 
 	// If already suspended without annotation, it's user-managed - skip
 	if isSuspended {
-		logger.V(1).Info("skipping cronjob: already suspended by user")
+		logger.V(1).Info("Skipped CronJob", "reason", "already suspended by user")
 		return &ScaleResult{Skipped: true, SkipReason: "suspended by user"}, nil
 	}
 
@@ -277,7 +271,7 @@ func scaleCronJobDown(ctx context.Context, c client.Client, cj *batchv1.CronJob,
 		return nil, err
 	}
 
-	logger.Info("suspended cronjob")
+	logger.Info("Suspended CronJob")
 	return &ScaleResult{
 		PreviousValue: "false",
 		NewValue:      "true",
@@ -294,25 +288,24 @@ func scaleCronJobUp(ctx context.Context, c client.Client, cj *batchv1.CronJob, s
 		}); err != nil {
 			return nil, err
 		}
-		logger.Info("marked cronjob as user-suspended")
+		logger.Info("Marked CronJob as user-suspended")
 		return &ScaleResult{Skipped: true, SkipReason: "marked as user-suspended"}, nil
 	}
 
 	// If marked as user-suspended, never resume
 	if originalSuspend == constants.SuspendedByUser {
-		logger.V(1).Info("skipping cronjob: user-suspended")
+		logger.V(1).Info("Skipped CronJob", "reason", "user-suspended")
 		return &ScaleResult{Skipped: true, SkipReason: "user-suspended"}, nil
 	}
 
 	// If not managed by us, skip
 	if originalSuspend != constants.SuspendedByLightsOut {
-		logger.V(1).Info("skipping cronjob: not managed by lightsout")
+		logger.V(1).Info("Skipped CronJob", "reason", "not managed by lightsout")
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonNotManaged}, nil
 	}
 
-	// Skip if managed by different schedule
 	if managedBy != "" && managedBy != scheduleName {
-		logger.Info("skipping cronjob: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped CronJob", "reason", "managed by another schedule", "managedBy", managedBy)
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
 	}
 
@@ -325,7 +318,7 @@ func scaleCronJobUp(ctx context.Context, c client.Client, cj *batchv1.CronJob, s
 		return nil, err
 	}
 
-	logger.Info("resumed cronjob")
+	logger.Info("Resumed CronJob")
 	return &ScaleResult{
 		PreviousValue: "true",
 		NewValue:      "false",

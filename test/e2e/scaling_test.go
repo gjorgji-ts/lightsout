@@ -474,7 +474,6 @@ spec:
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred())
 
-	// Wait for statefulset to be ready
 	Eventually(func(g Gomega) {
 		cmd := exec.Command("kubectl", "get", "statefulset", name, "-n", namespace,
 			"-o", "jsonpath={.status.readyReplicas}")

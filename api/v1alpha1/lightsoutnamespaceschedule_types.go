@@ -20,38 +20,38 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// LightsOutNamespaceScheduleSpec defines the desired state of LightsOutNamespaceSchedule
+// LightsOutNamespaceScheduleSpec defines the desired state of LightsOutNamespaceSchedule.
 type LightsOutNamespaceScheduleSpec struct {
 	LightsOutScheduleCore `json:",inline"`
 }
 
-// LightsOutNamespaceScheduleStatus defines the observed state of LightsOutNamespaceSchedule
+// LightsOutNamespaceScheduleStatus defines the observed state of LightsOutNamespaceSchedule.
 type LightsOutNamespaceScheduleStatus struct {
 	// State is the current scaling state (Up, Down, or Unknown)
 	// +optional
 	State ScheduleState `json:"state,omitempty"`
 
-	// LastUpscaleTime is the last time workloads were scaled up
+	// LastUpscaleTime is the last time workloads were scaled up.
 	// +optional
 	LastUpscaleTime *metav1.Time `json:"lastUpscaleTime,omitempty"`
 
-	// LastDownscaleTime is the last time workloads were scaled down
+	// LastDownscaleTime is the last time workloads were scaled down.
 	// +optional
 	LastDownscaleTime *metav1.Time `json:"lastDownscaleTime,omitempty"`
 
-	// NextUpscaleTime is the next scheduled upscale time
+	// NextUpscaleTime is the next scheduled upscale time.
 	// +optional
 	NextUpscaleTime *metav1.Time `json:"nextUpscaleTime,omitempty"`
 
-	// NextDownscaleTime is the next scheduled downscale time
+	// NextDownscaleTime is the next scheduled downscale time.
 	// +optional
 	NextDownscaleTime *metav1.Time `json:"nextDownscaleTime,omitempty"`
 
-	// ObservedGeneration is the generation last processed by the controller
+	// ObservedGeneration is the generation last processed by the controller.
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 
-	// WorkloadStats contains statistics about managed workloads
+	// WorkloadStats contains statistics about managed workloads.
 	// +optional
 	WorkloadStats WorkloadStats `json:"workloadStats,omitempty"`
 
@@ -80,7 +80,7 @@ type LightsOutNamespaceScheduleStatus struct {
 	// +optional
 	SkippedWorkloads []SkippedWorkload `json:"skippedWorkloads,omitempty"`
 
-	// Conditions represent the current state of the schedule
+	// Conditions represent the current state of the schedule.
 	// +listType=map
 	// +listMapKey=type
 	// +optional
@@ -110,7 +110,7 @@ type LightsOutNamespaceSchedule struct {
 
 // +kubebuilder:object:root=true
 
-// LightsOutNamespaceScheduleList contains a list of LightsOutNamespaceSchedule
+// LightsOutNamespaceScheduleList contains a list of LightsOutNamespaceSchedule.
 type LightsOutNamespaceScheduleList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`

@@ -61,7 +61,7 @@ func listHPAs(ctx context.Context, c client.Client, namespace string) (*unstruct
 
 	if err := c.List(ctx, list, client.InNamespace(namespace)); err != nil {
 		if meta.IsNoMatchError(err) {
-			logger.V(1).Info("autoscaling/v2 HPA not available on cluster, skipping HPA integration")
+			logger.V(1).Info("Skipped HPA integration", "reason", "autoscaling/v2 not available on cluster")
 			return nil, nil
 		}
 		return nil, err
@@ -114,15 +114,14 @@ func PatchHPAForDownscale(ctx context.Context, c client.Client, hpaList *unstruc
 
 	managedBy := annotations[constants.ManagedByAnnotation]
 
-	// Skip if owned by a different schedule
 	if managedBy != "" && managedBy != scheduleName {
-		logger.V(1).Info("skipping HPA: managed by different schedule", "managedBy", managedBy)
+		logger.V(1).Info("Skipped HPA", "reason", "managed by another schedule", "managedBy", managedBy)
 		return nil
 	}
 
 	// Idempotent: already patched by this schedule
 	if managedBy == scheduleName {
-		logger.V(1).Info("skipping HPA: already patched by this schedule")
+		logger.V(1).Info("Skipped HPA", "reason", "already patched by this schedule")
 		return nil
 	}
 
@@ -130,7 +129,7 @@ func PatchHPAForDownscale(ctx context.Context, c client.Client, hpaList *unstruc
 	// annotation, this is a user-managed HPA - skip it.
 	currentPolicy, _, _ := unstructured.NestedString(hpa.Object, "spec", "behavior", "scaleUp", "selectPolicy")
 	if currentPolicy == hpaScaleUpDisabled {
-		logger.V(1).Info("skipping HPA: user-managed scale-up already disabled")
+		logger.V(1).Info("Skipped HPA", "reason", "user already disabled scale-up")
 		return nil
 	}
 
@@ -146,7 +145,7 @@ func PatchHPAForDownscale(ctx context.Context, c client.Client, hpaList *unstruc
 		return err
 	}
 
-	logger.Info("disabled HPA scaleUp to prevent fight-back during downscale", "originalSelectPolicy", currentPolicy)
+	logger.Info("Disabled HPA scale-up for downscale", "originalSelectPolicy", currentPolicy)
 	return nil
 }
 
@@ -178,13 +177,13 @@ func RestoreHPA(ctx context.Context, c client.Client, hpaList *unstructured.Unst
 
 	// Managed by a different schedule
 	if managedBy != scheduleName {
-		logger.V(1).Info("skipping HPA restore: managed by different schedule", "managedBy", managedBy)
+		logger.V(1).Info("Skipped HPA restore", "reason", "managed by another schedule", "managedBy", managedBy)
 		return nil
 	}
 
 	origPolicy, hasPolicyAnnotation := annotations[constants.OriginalHPAScaleUpPolicyAnnotation]
 	if !hasPolicyAnnotation {
-		logger.Info("HPA managed-by annotation present but original-hpa-scale-up-policy absent; skipping restore")
+		logger.Info("Skipped HPA restore", "reason", "managed-by annotation without original-hpa-scale-up-policy")
 		return nil
 	}
 
@@ -205,7 +204,7 @@ func RestoreHPA(ctx context.Context, c client.Client, hpaList *unstructured.Unst
 		return err
 	}
 
-	logger.Info("restored HPA scaleUp policy", "restoredTo", origPolicy)
+	logger.Info("Restored HPA scale-up policy", "restoredTo", origPolicy)
 	return nil
 }
 

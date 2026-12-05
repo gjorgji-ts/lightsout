@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -40,7 +41,7 @@ import (
 	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
 
-// LightsOutNamespaceScheduleReconciler reconciles a LightsOutNamespaceSchedule object
+// LightsOutNamespaceScheduleReconciler reconciles a LightsOutNamespaceSchedule object.
 type LightsOutNamespaceScheduleReconciler struct {
 	client.Client
 	Scheme   *runtime.Scheme
@@ -68,11 +69,10 @@ type LightsOutNamespaceScheduleReconciler struct {
 func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
 
-	// Get the schedule
 	var schedule lightsoutv1alpha1.LightsOutNamespaceSchedule
 	if err := r.Get(ctx, req.NamespacedName, &schedule); err != nil {
 		if apierrors.IsNotFound(err) {
-			logger.Info("namespace schedule not found, likely deleted")
+			logger.Info("Did not find namespace schedule, probably deleted")
 			return ctrl.Result{}, nil
 		}
 		return ctrl.Result{}, err
@@ -82,27 +82,23 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	logger = logger.WithValues("schedule", schedule.Name, "namespace", schedule.Namespace, "generation", schedule.Generation)
 	ctx = log.IntoContext(ctx, logger)
 
-	// Add finalizer if not present
 	if !controllerutil.ContainsFinalizer(&schedule, constants.FinalizerName) {
 		controllerutil.AddFinalizer(&schedule, constants.FinalizerName)
 		if err := r.Update(ctx, &schedule); err != nil {
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{RequeueAfter: time.Second}, nil
+		return ctrl.Result{RequeueAfter: constants.FinalizerRequeueInterval}, nil
 	}
 
-	// Handle deletion
 	if !schedule.DeletionTimestamp.IsZero() {
 		return r.handleDeletion(ctx, &schedule)
 	}
 
-	// Skip if suspended
 	if schedule.Spec.Suspend {
-		logger.Info("namespace schedule is suspended, skipping reconciliation")
+		logger.Info("Skipped reconcile", "reason", "namespace schedule suspended")
 		return ctrl.Result{}, nil
 	}
 
-	// Calculate current period
 	now := time.Now()
 	if r.TimeFunc != nil {
 		now = r.TimeFunc()
@@ -114,9 +110,8 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 
 	period, err := CalculatePeriod(schedule.Spec.Upscale, schedule.Spec.Downscale, timezone, now)
 	if err != nil {
-		logger.Error(err, "failed to calculate period")
 		r.setErrorCondition(ctx, &schedule, err)
-		return ctrl.Result{}, err
+		return ctrl.Result{}, fmt.Errorf("calculating period: %w", err)
 	}
 
 	// Add state to logger context now that we know the period
@@ -126,26 +121,22 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	// Skip an always-on namespace whole, the same as a cluster schedule does.
 	var ns corev1.Namespace
 	if err := r.Get(ctx, client.ObjectKey{Name: schedule.Namespace}, &ns); client.IgnoreNotFound(err) != nil {
-		logger.Error(err, "failed to get namespace")
 		r.setErrorCondition(ctx, &schedule, err)
-		return ctrl.Result{}, err
+		return ctrl.Result{}, fmt.Errorf("getting namespace %q: %w", schedule.Namespace, err)
 	}
 	if isAlwaysOn(ns.Annotations) {
 		return r.keepNamespaceOn(ctx, &schedule, period, now)
 	}
 
-	// Namespace-scoped: only manage the schedule's own namespace
 	namespaces := []string{schedule.Namespace}
 
-	logger.Info("reconciling",
+	logger.Info("Started reconcile",
 		"namespaces", len(namespaces),
 		"nextUpscale", period.NextUpscale,
 		"nextDownscale", period.NextDownscale)
 
-	// Process workloads
 	scaleUp := period.State == "Up"
 
-	// Get rate limit config for requeue calculation
 	var rateLimit *lightsoutv1alpha1.RateLimitConfig
 	if scaleUp {
 		rateLimit = schedule.Spec.UpscaleRateLimit
@@ -173,16 +164,14 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		integrationsDown(ctx, r.Client, r.Recorder, integrations)
 	}
 
-	// Scale all workloads (handles collection, budget-based processing, and metrics)
 	scaleResult := &scaleWorkloadsResult{}
 	if deferWorkloadScaleUp {
-		logger.Info("custom resources still warming up, deferring workload scale-up")
+		logger.Info("Deferred workload scale-up", "reason", "custom resources still warming up")
 	} else {
 		scaleResult, err = r.scaleWorkloads(ctx, &schedule, namespaces, scaleUp, rateLimit, r.carriedWaveProgress(&schedule, period), now)
 		if err != nil {
-			logger.Error(err, "failed to scale workloads")
 			r.setErrorCondition(ctx, &schedule, err)
-			return ctrl.Result{}, err
+			return ctrl.Result{}, fmt.Errorf("scaling workloads: %w", err)
 		}
 	}
 
@@ -199,7 +188,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	// the spec, so this is the one place that notices pods which never go away.
 	termination := r.checkTermination(ctx, &schedule, scheduleLabel, namespaces, scaleUp, now)
 
-	// Update status (LightsOutNamespaceScheduleStatus has no Namespaces field)
+	// LightsOutNamespaceScheduleStatus has no Namespaces field.
 	schedule.Status.State = lightsoutv1alpha1.ScheduleState(period.State)
 	if !deferWorkloadScaleUp {
 		// While scale-up is deferred no workloads were visited, so the stats from the
@@ -222,7 +211,6 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	}
 	schedule.Status.WaveProgress = scaleResult.waveProgress
 
-	// Set Ready condition
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
 		Status:             metav1.ConditionTrue,
@@ -232,8 +220,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	})
 
 	if err := r.Status().Update(ctx, &schedule); err != nil {
-		logger.Error(err, "failed to update status")
-		return ctrl.Result{}, err
+		return ctrl.Result{}, fmt.Errorf("updating status: %w", err)
 	}
 
 	// Record events for scaling operations. Skipped while scale-up is deferred:
@@ -242,7 +229,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		recordScalingEvents(r.Recorder, &schedule, scaleUp, stats, namespaces)
 	}
 
-	// Record metrics - scheduleLabel is "namespace/name" to distinguish from global schedules
+	// Label is "namespace/name", so it cannot collide with a cluster schedule name.
 	stateValue := float64(0)
 	if stillWarmingUp {
 		stateValue = 2
@@ -266,11 +253,10 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 
 	LastReconcileTime.WithLabelValues(scheduleLabel).SetToCurrentTime()
 
-	// Calculate requeue time
 	requeueAfter := calculateRequeueAfter(period, scaleUp, scaleResult, rateLimit, stillWarmingUp, now)
 	requeueAfter = applyTerminationRequeue(requeueAfter, termination, !scaleUp && scaleResult.totalProcessed > 0)
 
-	logger.Info("reconciliation complete", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
+	logger.Info("Completed reconcile", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
 }
 
@@ -288,8 +274,8 @@ func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
 	scaleUp := period.State == "Up"
 
 	if errs := restoreManagedWorkloads(ctx, r.Client, r.Recorder, &schedule.Spec.LightsOutScheduleCore, schedule.Name, "namespace schedule", []string{schedule.Namespace}, now); len(errs) > 0 {
-		logger.Error(nil, "failed to restore some workloads in always-on namespace, will retry", "errors", errs)
-		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+		logger.Error(nil, "Could not restore some workloads in always-on namespace, retrying", "errors", errs)
+		return ctrl.Result{RequeueAfter: constants.RestoreRetryInterval}, nil
 	}
 
 	schedule.Status.State = lightsoutv1alpha1.ScheduleState(period.State)
@@ -309,8 +295,7 @@ func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
 		ObservedGeneration: schedule.Generation,
 	})
 	if err := r.Status().Update(ctx, schedule); err != nil {
-		logger.Error(err, "failed to update status")
-		return ctrl.Result{}, err
+		return ctrl.Result{}, fmt.Errorf("updating status: %w", err)
 	}
 
 	if !scaleUp {
@@ -318,7 +303,7 @@ func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
 	}
 
 	requeueAfter := calculateRequeueAfter(period, scaleUp, &scaleWorkloadsResult{}, nil, false, now)
-	logger.Info("namespace is always-on, nothing scaled", "requeueAfter", requeueAfter)
+	logger.Info("Skipped scaling", "reason", "namespace is always-on", "requeueAfter", requeueAfter)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
 }
 
@@ -379,7 +364,7 @@ func (r *LightsOutNamespaceScheduleReconciler) checkTermination(
 
 	report, err := countTerminatingPods(ctx, r.Client, namespaces, now)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "failed to count terminating pods")
+		log.FromContext(ctx).Error(err, "Could not count terminating pods")
 		return terminationReport{}
 	}
 	reportStuckTerminatingPods(ctx, r.Recorder, schedule, scheduleLabel, report)
@@ -390,19 +375,19 @@ func (r *LightsOutNamespaceScheduleReconciler) setErrorCondition(ctx context.Con
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
 		Status:             metav1.ConditionFalse,
-		Reason:             "ReconcileFailed",
+		Reason:             constants.ConditionReasonReconcileFailed,
 		Message:            err.Error(),
 		ObservedGeneration: schedule.Generation,
 	})
 	if updateErr := r.Status().Update(ctx, schedule); updateErr != nil {
-		log.FromContext(ctx).Error(updateErr, "failed to update error status")
+		log.FromContext(ctx).Error(updateErr, "Could not update error status")
 	}
 }
 
-// handleDeletion restores all managed workloads to their original state before allowing deletion
+// handleDeletion restores all managed workloads to their original state before allowing deletion.
 func (r *LightsOutNamespaceScheduleReconciler) handleDeletion(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (ctrl.Result, error) {
 	logger := log.FromContext(ctx)
-	logger.Info("handling deletion, restoring managed workloads")
+	logger.Info("Started deletion cleanup")
 
 	now := time.Now()
 	if r.TimeFunc != nil {
@@ -412,32 +397,30 @@ func (r *LightsOutNamespaceScheduleReconciler) handleDeletion(ctx context.Contex
 	// Restore every workload and integration resource this schedule owns.
 	restoreErrors := restoreManagedWorkloads(ctx, r.Client, r.Recorder, &schedule.Spec.LightsOutScheduleCore, schedule.Name, "namespace schedule", []string{schedule.Namespace}, now)
 
-	// Record events based on cleanup result
 	if len(restoreErrors) > 0 {
-		logger.Error(nil, "failed to restore some workloads during cleanup",
+		logger.Error(nil, "Could not restore some workloads during cleanup",
 			"schedule", schedule.Name,
 			"errors", restoreErrors)
 
 		if r.Recorder != nil {
-			r.Recorder.Eventf(schedule, nil, corev1.EventTypeWarning, "CleanupPartialFailure", "Cleanup",
+			r.Recorder.Eventf(schedule, nil, corev1.EventTypeWarning, constants.EventReasonCleanupPartialFailure, constants.EventActionCleanup,
 				"Failed to restore %d workload(s) during deletion: %s",
 				len(restoreErrors), strings.Join(restoreErrors, "; "))
 		}
 
 		// Don't remove finalizer if there were errors - this will trigger a retry
-		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+		return ctrl.Result{RequeueAfter: constants.RestoreRetryInterval}, nil
 	}
 
-	logger.Info("cleanup complete, all managed workloads restored")
+	logger.Info("Completed deletion cleanup")
 	if r.Recorder != nil {
-		r.Recorder.Eventf(schedule, nil, corev1.EventTypeNormal, "CleanupComplete", "Cleanup",
+		r.Recorder.Eventf(schedule, nil, corev1.EventTypeNormal, constants.EventReasonCleanupComplete, constants.EventActionCleanup,
 			"All managed workloads restored to original state")
 	}
 
 	// The schedule is going away, so its series must go with it.
 	clearScheduleMetrics(schedule.Namespace + "/" + schedule.Name)
 
-	// Remove finalizer to allow deletion
 	controllerutil.RemoveFinalizer(schedule, constants.FinalizerName)
 	return ctrl.Result{}, r.Update(ctx, schedule)
 }

@@ -55,7 +55,6 @@ func TestReconcile_WithRateLimiting(t *testing.T) {
 	_ = batchv1.AddToScheme(scheme)
 	_ = lightsoutv1alpha1.AddToScheme(scheme)
 
-	// Create 5 deployments
 	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns", Labels: map[string]string{"env": "test"}}}
 	objects := make([]client.Object, 0, 6)
 	objects = append(objects, ns)
@@ -123,7 +122,6 @@ func TestReconcile_WithRateLimiting(t *testing.T) {
 		}
 	}
 
-	// Verify all deployments were scaled down
 	var deployList appsv1.DeploymentList
 	if err := fakeClient.List(context.Background(), &deployList, client.InNamespace("test-ns")); err != nil {
 		t.Fatalf("failed to list deployments: %v", err)
@@ -260,7 +258,6 @@ func TestScaleWorkloads_BatchLimitReached(t *testing.T) {
 	_ = batchv1.AddToScheme(scheme)
 	_ = lightsoutv1alpha1.AddToScheme(scheme)
 
-	// Create 5 deployments
 	objects := make([]client.Object, 0, 5)
 	for i := range 5 {
 		deploy := &appsv1.Deployment{
@@ -519,7 +516,6 @@ func TestReconcile_ArgoCDDownscale(t *testing.T) {
 		Spec:       appsv1.DeploymentSpec{Replicas: ptr.To(int32(3))},
 	}
 
-	// Create ArgoCD Application targeting the "dev" namespace
 	argoApp := newArgoCDApp("dev-app", "dev", nil)
 
 	// ArgoCD app targeting different namespace (should not be labeled)
@@ -570,7 +566,6 @@ func TestReconcile_ArgoCDDownscale(t *testing.T) {
 		t.Fatalf("reconcile failed: %v", err)
 	}
 
-	// Verify deployment was scaled down
 	var updatedDeploy appsv1.Deployment
 	if err := fakeClient.Get(context.Background(), client.ObjectKeyFromObject(deploy), &updatedDeploy); err != nil {
 		t.Fatalf("failed to get deployment: %v", err)
@@ -579,7 +574,6 @@ func TestReconcile_ArgoCDDownscale(t *testing.T) {
 		t.Errorf("deployment replicas = %d, want 0", *updatedDeploy.Spec.Replicas)
 	}
 
-	// Verify ArgoCD app targeting "dev" was labeled
 	var updatedApp unstructured.Unstructured
 	updatedApp.SetGroupVersionKind(schema.GroupVersionKind{
 		Group: "argoproj.io", Version: "v1alpha1", Kind: "Application",
@@ -685,7 +679,6 @@ func TestReconcile_ArgoCDUpscale(t *testing.T) {
 		t.Fatalf("reconcile failed: %v", err)
 	}
 
-	// Verify deployment was scaled up
 	var updatedDeploy appsv1.Deployment
 	if err := fakeClient.Get(context.Background(), client.ObjectKeyFromObject(deploy), &updatedDeploy); err != nil {
 		t.Fatalf("failed to get deployment: %v", err)
@@ -1454,7 +1447,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 		It("Should scale down deployments when in down period", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-down",
@@ -1470,7 +1462,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment with 3 replicas
 			replicas := int32(3)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -1543,7 +1534,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment was scaled down
 			var updatedDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -1556,17 +1546,14 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return *updatedDeploy.Spec.Replicas
 			}, timeout, interval).Should(Equal(int32(0)))
 
-			// Verify annotations were added
 			Expect(updatedDeploy.Annotations[constants.OriginalReplicasAnnotation]).To(Equal("3"))
 			Expect(updatedDeploy.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-down"))
-			// Verify label was added
 			Expect(updatedDeploy.Labels[constants.ManagedByLabel]).To(Equal("test-schedule-down"))
 		})
 
 		It("Should scale up deployments when in up period", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-up",
@@ -1661,7 +1648,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment was scaled up
 			var updatedDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -1674,17 +1660,14 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return *updatedDeploy.Spec.Replicas
 			}, timeout, interval).Should(Equal(int32(5)))
 
-			// Verify annotations were removed
 			Expect(updatedDeploy.Annotations).NotTo(HaveKey(constants.OriginalReplicasAnnotation))
 			Expect(updatedDeploy.Annotations).NotTo(HaveKey(constants.ManagedByAnnotation))
-			// Verify label was removed
 			Expect(updatedDeploy.Labels).NotTo(HaveKey(constants.ManagedByLabel))
 		})
 
 		It("Should skip reconciliation when schedule is suspended", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-suspended",
@@ -1699,7 +1682,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment with 2 replicas
 			replicas := int32(2)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -1785,7 +1767,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return *updatedDeploy.Spec.Replicas
 			}, time.Second*2, interval).Should(Equal(int32(2)))
 
-			// Verify no annotations were added
 			Expect(updatedDeploy.Annotations).NotTo(HaveKey(constants.OriginalReplicasAnnotation))
 			Expect(updatedDeploy.Annotations).NotTo(HaveKey(constants.ManagedByAnnotation))
 		})
@@ -1793,7 +1774,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 		It("Should scale down StatefulSets when in down period", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-sts-down",
@@ -1808,7 +1788,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create StatefulSet with 3 replicas
 			replicas := int32(3)
 			sts := &appsv1.StatefulSet{
 				ObjectMeta: metav1.ObjectMeta{
@@ -1882,7 +1861,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify StatefulSet was scaled down
 			var updatedSts appsv1.StatefulSet
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -1895,17 +1873,14 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return *updatedSts.Spec.Replicas
 			}, timeout, interval).Should(Equal(int32(0)))
 
-			// Verify annotations were added
 			Expect(updatedSts.Annotations[constants.OriginalReplicasAnnotation]).To(Equal("3"))
 			Expect(updatedSts.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-sts-down"))
-			// Verify label was added
 			Expect(updatedSts.Labels[constants.ManagedByLabel]).To(Equal("test-schedule-sts-down"))
 		})
 
 		It("Should scale up StatefulSets when in up period", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-sts-up",
@@ -2001,7 +1976,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify StatefulSet was scaled up
 			var updatedSts appsv1.StatefulSet
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2014,17 +1988,14 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return *updatedSts.Spec.Replicas
 			}, timeout, interval).Should(Equal(int32(5)))
 
-			// Verify annotations were removed
 			Expect(updatedSts.Annotations).NotTo(HaveKey(constants.OriginalReplicasAnnotation))
 			Expect(updatedSts.Annotations).NotTo(HaveKey(constants.ManagedByAnnotation))
-			// Verify label was removed
 			Expect(updatedSts.Labels).NotTo(HaveKey(constants.ManagedByLabel))
 		})
 
 		It("Should suspend CronJobs when in down period", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-cj-down",
@@ -2113,7 +2084,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify CronJob was suspended
 			var updatedCJ batchv1.CronJob
 			Eventually(func() bool {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2126,17 +2096,14 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return updatedCJ.Spec.Suspend != nil && *updatedCJ.Spec.Suspend
 			}, timeout, interval).Should(BeTrue())
 
-			// Verify annotations were added
 			Expect(updatedCJ.Annotations[constants.OriginalSuspendAnnotation]).To(Equal(constants.SuspendedByLightsOut))
 			Expect(updatedCJ.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-cj-down"))
-			// Verify label was added
 			Expect(updatedCJ.Labels[constants.ManagedByLabel]).To(Equal("test-schedule-cj-down"))
 		})
 
 		It("Should resume CronJobs when in up period", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-cj-up",
@@ -2232,7 +2199,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify CronJob was resumed
 			var updatedCJ batchv1.CronJob
 			Eventually(func() bool {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2245,17 +2211,14 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return updatedCJ.Spec.Suspend != nil && *updatedCJ.Spec.Suspend
 			}, timeout, interval).Should(BeFalse())
 
-			// Verify annotations were removed
 			Expect(updatedCJ.Annotations).NotTo(HaveKey(constants.OriginalSuspendAnnotation))
 			Expect(updatedCJ.Annotations).NotTo(HaveKey(constants.ManagedByAnnotation))
-			// Verify label was removed
 			Expect(updatedCJ.Labels).NotTo(HaveKey(constants.ManagedByLabel))
 		})
 
 		It("Should handle multiple workload types in one namespace", func() {
 			ctx := context.Background()
 
-			// Create namespace with label
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-multi",
@@ -2270,7 +2233,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create Deployment with 2 replicas
 			deployReplicas := int32(2)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -2303,7 +2265,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, deploy)
 			})
 
-			// Create StatefulSet with 3 replicas
 			stsReplicas := int32(3)
 			sts := &appsv1.StatefulSet{
 				ObjectMeta: metav1.ObjectMeta{
@@ -2411,7 +2372,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify Deployment was scaled down
 			var updatedDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2426,7 +2386,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			Expect(updatedDeploy.Annotations[constants.OriginalReplicasAnnotation]).To(Equal("2"))
 			Expect(updatedDeploy.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-multi"))
 
-			// Verify StatefulSet was scaled down
 			var updatedSts appsv1.StatefulSet
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2441,7 +2400,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			Expect(updatedSts.Annotations[constants.OriginalReplicasAnnotation]).To(Equal("3"))
 			Expect(updatedSts.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-multi"))
 
-			// Verify CronJob was suspended
 			var updatedCJ batchv1.CronJob
 			Eventually(func() bool {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2462,7 +2420,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 		It("Should add finalizer to schedule on first reconcile", func() {
 			ctx := context.Background()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-finalizer",
@@ -2510,7 +2467,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
 
-			// Verify finalizer was added
 			var updatedSchedule lightsoutv1alpha1.LightsOutSchedule
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "test-schedule-finalizer"}, &updatedSchedule)).Should(Succeed())
 			Expect(updatedSchedule.Finalizers).To(ContainElement(constants.FinalizerName))
@@ -2519,7 +2475,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 		It("Should restore workloads when schedule is deleted", func() {
 			ctx := context.Background()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-deletion",
@@ -2534,7 +2489,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment with 3 replicas
 			replicas := int32(3)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -2603,7 +2557,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment was scaled down
 			var scaledDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2617,7 +2570,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			}, timeout, interval).Should(Equal(int32(0)))
 			Expect(scaledDeploy.Annotations[constants.OriginalReplicasAnnotation]).To(Equal("3"))
 
-			// Delete the schedule
 			Expect(k8sClient.Delete(ctx, schedule)).Should(Succeed())
 
 			// Reconcile to handle deletion
@@ -2626,7 +2578,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment was restored
 			var restoredDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2639,7 +2590,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				return *restoredDeploy.Spec.Replicas
 			}, timeout, interval).Should(Equal(int32(3)))
 
-			// Verify annotations were removed
 			Expect(restoredDeploy.Annotations).NotTo(HaveKey(constants.OriginalReplicasAnnotation))
 			Expect(restoredDeploy.Annotations).NotTo(HaveKey(constants.ManagedByAnnotation))
 
@@ -2657,7 +2607,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			// Clear the period cache to ensure our mocked time is used
 			ClearPeriodCache()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-transition",
@@ -2672,7 +2621,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment with 3 replicas
 			replicas := int32(3)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -2763,7 +2711,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment scaled down to 0
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
 					Name:      "test-deploy-transition",
@@ -2786,7 +2733,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment scaled back up to 3
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
 					Name:      "test-deploy-transition",
@@ -2808,7 +2754,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			// Clear the period cache to ensure our mocked time is used
 			ClearPeriodCache()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-overlap",
@@ -2823,7 +2768,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment
 			replicas := int32(3)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -2885,7 +2829,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				Scheme:   k8sClient.Scheme(),
 			}
 
-			// Reconcile first schedule
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: types.NamespacedName{Name: "test-schedule-overlap-1"},
 			})
@@ -2895,7 +2838,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment scaled down and managed by schedule-1
 			var updatedDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -2909,7 +2851,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			}, timeout, interval).Should(Equal(int32(0)))
 			Expect(updatedDeploy.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-overlap-1"))
 
-			// Create second schedule targeting same namespace
 			schedule2 := &lightsoutv1alpha1.LightsOutSchedule{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-schedule-overlap-2",
@@ -2931,7 +2872,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, schedule2)
 			})
 
-			// Reconcile second schedule
 			_, err = reconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: types.NamespacedName{Name: "test-schedule-overlap-2"},
 			})
@@ -2957,7 +2897,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			// Clear the period cache to ensure our mocked time is used
 			ClearPeriodCache()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-deleted-deploy",
@@ -2972,7 +2911,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment
 			replicas := int32(2)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -3030,7 +2968,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				Scheme:   k8sClient.Scheme(),
 			}
 
-			// Reconcile to scale down
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: types.NamespacedName{Name: "test-schedule-deleted-deploy"},
 			})
@@ -3040,7 +2977,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment is scaled down
 			var updatedDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -3073,7 +3009,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			// Clear the period cache to ensure our mocked time is used
 			ClearPeriodCache()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-rapid",
@@ -3088,7 +3023,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment
 			replicas := int32(5)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -3175,7 +3109,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			// Clear the period cache to ensure our mocked time is used
 			ClearPeriodCache()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-mid-suspend",
@@ -3190,7 +3123,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create deployment
 			replicas := int32(3)
 			deploy := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -3253,7 +3185,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				Scheme:   k8sClient.Scheme(),
 			}
 
-			// Reconcile to scale down
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: types.NamespacedName{Name: "test-schedule-mid-suspend"},
 			})
@@ -3263,7 +3194,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify scaled down
 			var updatedDeploy appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -3315,7 +3245,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify deployment scaled back up
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
 					Name:      "test-deploy-mid-suspend",
@@ -3336,7 +3265,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			// Clear the period cache to ensure our mocked time is used
 			ClearPeriodCache()
 
-			// Create namespace
 			ns := &corev1.Namespace{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-ns-multi-deploy",
@@ -3351,7 +3279,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 				_ = k8sClient.Delete(ctx, ns)
 			})
 
-			// Create two deployments with different replica counts
 			replicas2 := int32(2)
 			deploy1 := &appsv1.Deployment{
 				ObjectMeta: metav1.ObjectMeta{
@@ -3454,7 +3381,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify both deployments were scaled down
 			var scaledDeploy1, scaledDeploy2 appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{
@@ -3482,7 +3408,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			Expect(scaledDeploy2.Annotations[constants.OriginalReplicasAnnotation]).To(Equal("3"))
 			Expect(scaledDeploy2.Annotations[constants.ManagedByAnnotation]).To(Equal("test-schedule-multi-deploy"))
 
-			// Delete the schedule
 			Expect(k8sClient.Delete(ctx, schedule)).Should(Succeed())
 
 			// Reconcile to handle deletion
@@ -3491,7 +3416,6 @@ var _ = Describe("LightsOutSchedule Controller", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Verify BOTH deployments were restored
 			var restoredDeploy1, restoredDeploy2 appsv1.Deployment
 			Eventually(func() int32 {
 				err := k8sClient.Get(ctx, types.NamespacedName{

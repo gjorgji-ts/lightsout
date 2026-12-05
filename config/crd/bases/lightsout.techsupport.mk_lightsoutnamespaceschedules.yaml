@@ -58,7 +58,7 @@ spec:
             type: object
           spec:
             description: LightsOutNamespaceScheduleSpec defines the desired state
-              of LightsOutNamespaceSchedule
+              of LightsOutNamespaceSchedule.
             properties:
               argoCD:
                 description: |-
@@ -242,7 +242,7 @@ spec:
                 type: array
               downscale:
                 description: Downscale is the cron expression for when to scale workloads
-                  down
+                  down.
                 minLength: 1
                 type: string
               downscaleRateLimit:
@@ -263,7 +263,7 @@ spec:
                     type: string
                 type: object
               excludeLabels:
-                description: ExcludeLabels skips workloads matching these labels
+                description: ExcludeLabels skips workloads matching these labels.
                 properties:
                   matchExpressions:
                     description: matchExpressions is a list of label selector requirements.
@@ -347,15 +347,15 @@ spec:
                 type: boolean
               suspend:
                 default: false
-                description: Suspend pauses all scaling operations when true
+                description: Suspend pauses all scaling operations when true.
                 type: boolean
               timezone:
                 default: UTC
-                description: Timezone is the IANA timezone for interpreting cron expressions
+                description: Timezone is the IANA timezone for interpreting cron expressions.
                 type: string
               upscale:
                 description: Upscale is the cron expression for when to scale workloads
-                  up
+                  up.
                 minLength: 1
                 type: string
               upscaleRateLimit:
@@ -380,7 +380,7 @@ spec:
                   WorkloadTypes specifies which workload types to manage
                   If empty, all types are managed (Deployment, StatefulSet, CronJob)
                 items:
-                  description: WorkloadType represents a type of Kubernetes workload
+                  description: WorkloadType represents a type of Kubernetes workload.
                   enum:
                   - Deployment
                   - StatefulSet
@@ -393,10 +393,10 @@ spec:
             type: object
           status:
             description: LightsOutNamespaceScheduleStatus defines the observed state
-              of LightsOutNamespaceSchedule
+              of LightsOutNamespaceSchedule.
             properties:
               conditions:
-                description: Conditions represent the current state of the schedule
+                description: Conditions represent the current state of the schedule.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -457,25 +457,25 @@ spec:
                 x-kubernetes-list-type: map
               lastDownscaleTime:
                 description: LastDownscaleTime is the last time workloads were scaled
-                  down
+                  down.
                 format: date-time
                 type: string
               lastUpscaleTime:
                 description: LastUpscaleTime is the last time workloads were scaled
-                  up
+                  up.
                 format: date-time
                 type: string
               nextDownscaleTime:
-                description: NextDownscaleTime is the next scheduled downscale time
+                description: NextDownscaleTime is the next scheduled downscale time.
                 format: date-time
                 type: string
               nextUpscaleTime:
-                description: NextUpscaleTime is the next scheduled upscale time
+                description: NextUpscaleTime is the next scheduled upscale time.
                 format: date-time
                 type: string
               observedGeneration:
                 description: ObservedGeneration is the generation last processed by
-                  the controller
+                  the controller.
                 format: int64
                 type: integer
               scalingProgress:
@@ -485,18 +485,18 @@ spec:
                 properties:
                   completed:
                     description: Completed is the number of workloads successfully
-                      scaled
+                      scaled.
                     type: integer
                   failed:
                     description: Failed is the number of workloads that failed to
-                      scale
+                      scale.
                     type: integer
                   inProgress:
                     description: InProgress indicates whether scaling is currently
-                      in progress
+                      in progress.
                     type: boolean
                   total:
-                    description: Total number of workloads to scale
+                    description: Total number of workloads to scale.
                     type: integer
                 required:
                 - completed
@@ -514,17 +514,17 @@ spec:
                     left running on purpose.
                   properties:
                     kind:
-                      description: Kind is Deployment, StatefulSet, CronJob or Namespace
+                      description: Kind is Deployment, StatefulSet, CronJob or Namespace.
                       type: string
                     name:
-                      description: Name of the workload or namespace
+                      description: Name of the workload or namespace.
                       type: string
                     namespace:
                       description: Namespace of the workload. Empty for a Namespace
                         entry.
                       type: string
                     reason:
-                      description: Reason the schedule skipped it, for example always-on
+                      description: Reason the schedule skipped it, for example always-on.
                       type: string
                   required:
                   - kind
@@ -566,31 +566,31 @@ spec:
                 - wave
                 type: object
               workloadStats:
-                description: WorkloadStats contains statistics about managed workloads
+                description: WorkloadStats contains statistics about managed workloads.
                 properties:
                   cronjobsManaged:
                     description: CronJobsManaged is the total number of cronjobs being
-                      managed
+                      managed.
                     type: integer
                   cronjobsSuspended:
                     description: CronJobsSuspended is the number of cronjobs currently
-                      suspended by us
+                      suspended by us.
                     type: integer
                   deploymentsManaged:
                     description: DeploymentsManaged is the total number of deployments
-                      being managed
+                      being managed.
                     type: integer
                   deploymentsScaled:
                     description: DeploymentsScaled is the number of deployments currently
-                      scaled to 0
+                      scaled to 0.
                     type: integer
                   statefulsetsManaged:
                     description: StatefulSetsManaged is the total number of statefulsets
-                      being managed
+                      being managed.
                     type: integer
                   statefulsetsScaled:
                     description: StatefulSetsScaled is the number of statefulsets
-                      currently scaled to 0
+                      currently scaled to 0.
                     type: integer
                 type: object
             type: object

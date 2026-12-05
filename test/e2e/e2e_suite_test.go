@@ -63,7 +63,7 @@ func TestE2E(t *testing.T) {
 	RunSpecs(t, "e2e suite")
 }
 
-// namespace where the project is deployed in
+// namespace where the project is deployed in.
 const namespace = "lightsout-system"
 
 var _ = BeforeSuite(func() {

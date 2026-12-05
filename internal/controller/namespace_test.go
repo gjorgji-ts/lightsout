@@ -156,7 +156,6 @@ func TestFilterNamespacesWithLocalSchedules(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = lightsoutv1alpha1.AddToScheme(scheme)
 
-	// Create a LightsOutNamespaceSchedule in "team-a"
 	nsSchedule := &lightsoutv1alpha1.LightsOutNamespaceSchedule{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "my-schedule",

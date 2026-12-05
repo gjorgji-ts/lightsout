@@ -43,7 +43,7 @@ var (
 		[]string{labelSchedule},
 	)
 
-	// NextTransitionSeconds tracks seconds until next state transition
+	// NextTransitionSeconds tracks seconds until next state transition.
 	NextTransitionSeconds = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: "lightsout_next_transition_seconds",
@@ -52,7 +52,7 @@ var (
 		[]string{labelSchedule, labelTransitionType},
 	)
 
-	// ScalingOperationsTotal counts scaling operations performed
+	// ScalingOperationsTotal counts scaling operations performed.
 	ScalingOperationsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "lightsout_scaling_operations_total",
@@ -61,7 +61,7 @@ var (
 		[]string{labelSchedule, labelNamespace, labelWorkloadType, labelOperation},
 	)
 
-	// ScalingErrorsTotal counts scaling errors
+	// ScalingErrorsTotal counts scaling errors.
 	ScalingErrorsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "lightsout_scaling_errors_total",
@@ -70,7 +70,7 @@ var (
 		[]string{labelSchedule, labelNamespace, labelWorkloadType},
 	)
 
-	// ManagedWorkloads tracks the number of workloads being managed
+	// ManagedWorkloads tracks the number of workloads being managed.
 	ManagedWorkloads = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: "lightsout_managed_workloads",
@@ -108,7 +108,7 @@ var (
 		[]string{labelSchedule, labelKind},
 	)
 
-	// ScalingBatchesTotal counts batches processed during scaling
+	// ScalingBatchesTotal counts batches processed during scaling.
 	ScalingBatchesTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "lightsout_scaling_batches_total",
@@ -117,7 +117,7 @@ var (
 		[]string{labelSchedule, labelDirection},
 	)
 
-	// ScalingWorkloadsProcessed counts workloads processed during scaling
+	// ScalingWorkloadsProcessed counts workloads processed during scaling.
 	ScalingWorkloadsProcessed = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "lightsout_scaling_workloads_processed_total",
@@ -126,7 +126,7 @@ var (
 		[]string{labelSchedule, labelDirection, labelResult},
 	)
 
-	// ScalingDurationSeconds tracks time taken to complete scaling operations
+	// ScalingDurationSeconds tracks time taken to complete scaling operations.
 	ScalingDurationSeconds = prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
 			Name:    "lightsout_scaling_duration_seconds",
@@ -147,7 +147,7 @@ var (
 		[]string{labelSchedule, labelNamespace},
 	)
 
-	// LastReconcileTime tracks the unix timestamp of the last successful reconciliation
+	// LastReconcileTime tracks the unix timestamp of the last successful reconciliation.
 	LastReconcileTime = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: "lightsout_last_reconcile_timestamp_seconds",

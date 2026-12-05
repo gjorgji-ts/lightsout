@@ -18,6 +18,7 @@ package webhook
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -39,12 +40,12 @@ import (
 
 var lightsoutschedulelog = logf.Log.WithName("lightsoutschedule-resource")
 
-// LightsOutScheduleValidator handles validation with access to the API server
+// LightsOutScheduleValidator handles validation with access to the API server.
 type LightsOutScheduleValidator struct {
 	Client client.Client
 }
 
-// SetupWebhookWithManager sets up the webhook with the manager
+// SetupWebhookWithManager sets up the webhook with the manager.
 func SetupWebhookWithManager(mgr ctrl.Manager) error {
 	// LightsOutSchedule webhook
 	if err := ctrl.NewWebhookManagedBy(mgr, &lightsoutv1alpha1.LightsOutSchedule{}).
@@ -60,16 +61,16 @@ func SetupWebhookWithManager(mgr ctrl.Manager) error {
 		Complete()
 }
 
-// LightsOutScheduleDefaulter handles defaulting for LightsOutSchedule
+// LightsOutScheduleDefaulter handles defaulting for LightsOutSchedule.
 type LightsOutScheduleDefaulter struct{}
 
 // +kubebuilder:webhook:path=/mutate-lightsout-techsupport-mk-v1alpha1-lightsoutschedule,mutating=true,failurePolicy=fail,sideEffects=None,groups=lightsout.techsupport.mk,resources=lightsoutschedules,verbs=create;update,versions=v1alpha1,name=mlightsoutschedule.kb.io,admissionReviewVersions=v1
 
 var _ admission.Defaulter[*lightsoutv1alpha1.LightsOutSchedule] = &LightsOutScheduleDefaulter{}
 
-// Default implements admission.Defaulter
+// Default implements admission.Defaulter.
 func (d *LightsOutScheduleDefaulter) Default(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutSchedule) error {
-	lightsoutschedulelog.Info("defaulting", "name", schedule.Name)
+	lightsoutschedulelog.Info("Received default request", "name", schedule.Name)
 
 	if schedule.Spec.Timezone == "" {
 		schedule.Spec.Timezone = constants.DefaultTimezone
@@ -82,22 +83,21 @@ func (d *LightsOutScheduleDefaulter) Default(ctx context.Context, schedule *ligh
 
 var _ admission.Validator[*lightsoutv1alpha1.LightsOutSchedule] = &LightsOutScheduleValidator{}
 
-// ValidateCreate implements admission.Validator
+// ValidateCreate implements admission.Validator.
 func (v *LightsOutScheduleValidator) ValidateCreate(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutSchedule) (admission.Warnings, error) {
-	lightsoutschedulelog.Info("validating create", "name", schedule.Name)
+	lightsoutschedulelog.Info("Received create validation request", "name", schedule.Name)
 
 	if err := ValidateScheduleSpec(schedule); err != nil {
 		return nil, err
 	}
 
-	// Check for overlapping schedules
 	warnings := v.checkOverlappingSchedules(ctx, schedule, "")
 	return warnings, nil
 }
 
-// ValidateUpdate implements admission.Validator
+// ValidateUpdate implements admission.Validator.
 func (v *LightsOutScheduleValidator) ValidateUpdate(ctx context.Context, oldSchedule, schedule *lightsoutv1alpha1.LightsOutSchedule) (admission.Warnings, error) {
-	lightsoutschedulelog.Info("validating update", "name", schedule.Name)
+	lightsoutschedulelog.Info("Received update validation request", "name", schedule.Name)
 
 	if err := ValidateScheduleSpec(schedule); err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (v *LightsOutScheduleValidator) ValidateUpdate(ctx context.Context, oldSche
 	return warnings, nil
 }
 
-// ValidateDelete implements admission.Validator
+// ValidateDelete implements admission.Validator.
 func (v *LightsOutScheduleValidator) ValidateDelete(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutSchedule) (admission.Warnings, error) {
 	return nil, nil
 }
@@ -119,10 +119,9 @@ func (v *LightsOutScheduleValidator) ValidateDelete(ctx context.Context, schedul
 func (v *LightsOutScheduleValidator) checkOverlappingSchedules(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutSchedule, excludeName string) admission.Warnings {
 	var warnings admission.Warnings
 
-	// List all existing schedules
 	var scheduleList lightsoutv1alpha1.LightsOutScheduleList
 	if err := v.Client.List(ctx, &scheduleList); err != nil {
-		lightsoutschedulelog.Error(err, "failed to list schedules for overlap check")
+		lightsoutschedulelog.Error(err, "Could not list schedules for overlap check")
 		return admission.Warnings{"overlap check could not be completed: failed to list existing schedules; verify manually that no other LightsOutSchedule targets the same namespaces"}
 	}
 
@@ -132,7 +131,6 @@ func (v *LightsOutScheduleValidator) checkOverlappingSchedules(ctx context.Conte
 			continue
 		}
 
-		// Check for overlap
 		if SchedulesOverlap(schedule, &existing) {
 			warning := fmt.Sprintf(
 				"schedule %q may conflict with existing schedule %q - both target overlapping namespaces; "+
@@ -146,9 +144,8 @@ func (v *LightsOutScheduleValidator) checkOverlappingSchedules(ctx context.Conte
 	return warnings
 }
 
-// SchedulesOverlap checks if two schedules have overlapping namespace targets
+// SchedulesOverlap checks if two schedules have overlapping namespace targets.
 func SchedulesOverlap(a, b *lightsoutv1alpha1.LightsOutSchedule) bool {
-	// Check explicit namespace overlap
 	aNamespaces := make(map[string]bool)
 	for _, ns := range a.Spec.Namespaces {
 		aNamespaces[ns] = true
@@ -186,7 +183,7 @@ func SchedulesOverlap(a, b *lightsoutv1alpha1.LightsOutSchedule) bool {
 	return false
 }
 
-// LabelSelectorsEqual checks if two metav1.LabelSelector are identical
+// LabelSelectorsEqual checks if two metav1.LabelSelector are identical.
 func LabelSelectorsEqual(a, b *metav1.LabelSelector) bool {
 	if a == nil && b == nil {
 		return true
@@ -243,7 +240,6 @@ func IsEmptyLabelSelector(selector *metav1.LabelSelector) bool {
 func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 	var allErrs field.ErrorList
 
-	// Validate upscale cron expression
 	if err := validateCronExpression(core.Upscale); err != nil {
 		allErrs = append(allErrs, field.Invalid(
 			field.NewPath("spec", "upscale"),
@@ -252,7 +248,6 @@ func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 		))
 	}
 
-	// Validate downscale cron expression
 	if err := validateCronExpression(core.Downscale); err != nil {
 		allErrs = append(allErrs, field.Invalid(
 			field.NewPath("spec", "downscale"),
@@ -261,7 +256,6 @@ func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 		))
 	}
 
-	// Validate timezone
 	if core.Timezone != "" {
 		if _, err := time.LoadLocation(core.Timezone); err != nil {
 			allErrs = append(allErrs, field.Invalid(
@@ -272,7 +266,6 @@ func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 		}
 	}
 
-	// Validate rate limit configs
 	allErrs = append(allErrs, ValidateRateLimit(core.UpscaleRateLimit, "upscaleRateLimit")...)
 	allErrs = append(allErrs, ValidateRateLimit(core.DownscaleRateLimit, "downscaleRateLimit")...)
 
@@ -284,7 +277,6 @@ func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 		allErrs = append(allErrs, validateIntegration("fluxCD", core.FluxCD.Namespace, core.FluxCD.WarmupTimeout)...)
 	}
 
-	// Validate custom resource config
 	allErrs = append(allErrs, ValidateCustomResources(core.CustomResources)...)
 
 	if core.CustomResourceWarmupTimeout != nil && core.CustomResourceWarmupTimeout.Duration <= 0 {
@@ -312,7 +304,8 @@ func ValidateScheduleSpec(schedule *lightsoutv1alpha1.LightsOutSchedule) error {
 		// with any additional errors below.
 		if agg, ok := err.(interface{ Errors() []error }); ok {
 			for _, e := range agg.Errors() {
-				if fe, ok := e.(*field.Error); ok {
+				var fe *field.Error
+				if errors.As(e, &fe) {
 					allErrs = append(allErrs, fe)
 				}
 			}
@@ -411,7 +404,7 @@ func validatePointerAndValue(path *field.Path, pointer string, raw []byte) field
 	return errs
 }
 
-// ValidateRateLimit validates a RateLimitConfig
+// ValidateRateLimit validates a RateLimitConfig.
 func ValidateRateLimit(rateLimit *lightsoutv1alpha1.RateLimitConfig, fieldPath string) field.ErrorList {
 	var errs field.ErrorList
 	if rateLimit == nil {
