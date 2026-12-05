@@ -107,6 +107,22 @@ type WorkloadStats struct {
 	CronJobsSuspended int `json:"cronjobsSuspended,omitempty"`
 }
 
+// SkippedWorkload is a workload or namespace the schedule left running on purpose.
+type SkippedWorkload struct {
+	// Kind is Deployment, StatefulSet, CronJob or Namespace
+	Kind string `json:"kind"`
+
+	// Namespace of the workload. Empty for a Namespace entry.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+
+	// Name of the workload or namespace
+	Name string `json:"name"`
+
+	// Reason the schedule skipped it, for example always-on
+	Reason string `json:"reason"`
+}
+
 // ArgoCDConfig configures optional ArgoCD Application CRD labeling.
 // When present, lightsout labels ArgoCD Application CRDs to signal
 // downscale state, preventing false alerts in ArgoCD UIs.
@@ -428,6 +444,13 @@ type LightsOutScheduleStatus struct {
 	// release the compute it was scaled down to release.
 	// +optional
 	StuckTerminatingPods int `json:"stuckTerminatingPods,omitempty"`
+
+	// SkippedWorkloads lists the workloads and namespaces the schedule left running
+	// on purpose, with the reason. Namespaces come first. The list holds at most
+	// 50 entries.
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	SkippedWorkloads []SkippedWorkload `json:"skippedWorkloads,omitempty"`
 
 	// Conditions represent the current state of the schedule
 	// +listType=map

@@ -504,6 +504,35 @@ spec:
                 - inProgress
                 - total
                 type: object
+              skippedWorkloads:
+                description: |-
+                  SkippedWorkloads lists the workloads the schedule left running on purpose,
+                  with the reason. When the namespace itself is always-on, it is the only
+                  entry. The list holds at most 50 entries.
+                items:
+                  description: SkippedWorkload is a workload or namespace the schedule
+                    left running on purpose.
+                  properties:
+                    kind:
+                      description: Kind is Deployment, StatefulSet, CronJob or Namespace
+                      type: string
+                    name:
+                      description: Name of the workload or namespace
+                      type: string
+                    namespace:
+                      description: Namespace of the workload. Empty for a Namespace
+                        entry.
+                      type: string
+                    reason:
+                      description: Reason the schedule skipped it, for example always-on
+                      type: string
+                  required:
+                  - kind
+                  - name
+                  - reason
+                  type: object
+                maxItems: 50
+                type: array
               state:
                 description: State is the current scaling state (Up, Down, or Unknown)
                 enum:

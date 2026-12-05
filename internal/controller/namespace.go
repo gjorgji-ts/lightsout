@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	lightsoutv1alpha1 "github.com/gjorgji-ts/lightsout/api/v1alpha1"
+	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
 
 // SystemNamespaces that should always be excluded
@@ -82,6 +84,61 @@ func DiscoverNamespaces(ctx context.Context, c client.Client, spec *lightsoutv1a
 	sort.Strings(result)
 
 	return result, nil
+}
+
+// maxSkippedWorkloads caps status.skippedWorkloads, so a large cluster cannot grow
+// the status object without bound. It matches the MaxItems marker on the API type.
+const maxSkippedWorkloads = 50
+
+// isAlwaysOn reports whether an object carries the always-on annotation with a true
+// value. Any other value, including one that does not parse, means the object follows
+// its schedule.
+func isAlwaysOn(annotations map[string]string) bool {
+	on, _ := strconv.ParseBool(annotations[constants.AlwaysOnAnnotation])
+	return on
+}
+
+// FilterAlwaysOnNamespaces splits namespaces into the ones the schedule manages and the
+// ones that carry the always-on annotation. The schedule drops an always-on namespace
+// whole, like spec.excludeNamespaces, so it also skips the custom resources and GitOps
+// resources in it. The Namespace list comes from the informer cache.
+func FilterAlwaysOnNamespaces(ctx context.Context, c client.Client, namespaces []string) (kept, alwaysOn []string, err error) {
+	var list corev1.NamespaceList
+	if err := c.List(ctx, &list); err != nil {
+		return nil, nil, fmt.Errorf("listing namespaces: %w", err)
+	}
+	on := make(map[string]bool)
+	for i := range list.Items {
+		if isAlwaysOn(list.Items[i].Annotations) {
+			on[list.Items[i].Name] = true
+		}
+	}
+	for _, ns := range namespaces {
+		if on[ns] {
+			alwaysOn = append(alwaysOn, ns)
+		} else {
+			kept = append(kept, ns)
+		}
+	}
+	return kept, alwaysOn, nil
+}
+
+// skippedStatus builds status.skippedWorkloads from the always-on namespaces and the
+// workloads one scaling pass skipped. Namespaces come first, because one namespace
+// entry stands for everything in it. It caps the result at maxSkippedWorkloads.
+func skippedStatus(alwaysOnNamespaces []string, workloads []lightsoutv1alpha1.SkippedWorkload) []lightsoutv1alpha1.SkippedWorkload {
+	out := make([]lightsoutv1alpha1.SkippedWorkload, 0, len(alwaysOnNamespaces)+len(workloads))
+	for _, ns := range alwaysOnNamespaces {
+		out = append(out, lightsoutv1alpha1.SkippedWorkload{Kind: "Namespace", Name: ns, Reason: skipReasonAlwaysOn})
+	}
+	out = append(out, workloads...)
+	if len(out) > maxSkippedWorkloads {
+		out = out[:maxSkippedWorkloads]
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // ShouldExcludeWorkload checks if a workload should be excluded based on labels

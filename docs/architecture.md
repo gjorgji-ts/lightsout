@@ -79,9 +79,11 @@ Two reconcilers run in the same process.
 - Reads the spec
 - Asks the period calculator for the current state
 - Asks namespace discovery for the candidate namespaces
+- Drops any namespace that has the `always-on` annotation, and restores what it scaled down there before
 - Drops any namespace that holds a `LightsOutNamespaceSchedule`, because the local schedule wins
 - Collects the Deployments, StatefulSets and CronJobs in what remains
 - Drops workloads that match `excludeLabels`
+- Keeps workloads that have the `always-on` annotation running, and records them in `status.skippedWorkloads`
 - Drops workloads owned by another controller, unless `includeOwnedWorkloads` is set
 - Runs the optional custom resource, ArgoCD and FluxCD steps, in the order each section below describes
 - Hands the workloads to the scaler, with rate limiting when configured

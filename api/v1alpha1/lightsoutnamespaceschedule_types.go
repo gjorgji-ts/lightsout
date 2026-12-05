@@ -73,6 +73,13 @@ type LightsOutNamespaceScheduleStatus struct {
 	// +optional
 	StuckTerminatingPods int `json:"stuckTerminatingPods,omitempty"`
 
+	// SkippedWorkloads lists the workloads the schedule left running on purpose,
+	// with the reason. When the namespace itself is always-on, it is the only
+	// entry. The list holds at most 50 entries.
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	SkippedWorkloads []SkippedWorkload `json:"skippedWorkloads,omitempty"`
+
 	// Conditions represent the current state of the schedule
 	// +listType=map
 	// +listMapKey=type
