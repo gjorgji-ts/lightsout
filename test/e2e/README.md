@@ -91,7 +91,7 @@ make test-e2e-operator OPERATOR=rabbitmq,clickhouse,keycloak
 make test-e2e-operator OPERATOR=all      # needs a large machine
 ```
 
-With `OPERATOR=all` the cases continue after one fails, so a single broken recipe does not hide the rest. A full run takes about 34 minutes on a laptop, plus roughly a minute of suite setup.
+With `OPERATOR=all` the cases continue after one fails, so a single broken recipe does not hide the rest. A full run takes about 34 to 38 minutes on a laptop, plus roughly a minute of suite setup.
 
 Case times vary with machine load and with what the image cache holds. `redis` finishes in about a minute. `strimzi` and the two StarRocks cases take several. A first pull of a multi-GB image takes longer still.
 
@@ -178,12 +178,12 @@ Defaults are pinned so a broken upstream release cannot silently change what the
 
 | Variable | Default |
 |---|---|
-| `CNPG_VERSION` | `1.30.0` |
+| `CNPG_VERSION` | `1.30.1` |
 | `ECK_VERSION` | `3.5.0` |
-| `ELASTIC_STACK_VERSION` | `9.5.4` |
+| `ELASTIC_STACK_VERSION` | `9.5.5` |
 | `RABBITMQ_OPERATOR_VERSION` | `v2.23.0` |
-| `CLICKHOUSE_OPERATOR_VERSION` | `release-0.27.3` |
-| `KEYCLOAK_VERSION` | `26.7.4` |
+| `CLICKHOUSE_OPERATOR_VERSION` | `release-0.27.4` |
+| `KEYCLOAK_VERSION` | `26.8.0` |
 | `STARROCKS_OPERATOR_VERSION` | `v1.11.7` |
 | `MARIADB_OPERATOR_VERSION` | `26.10.1` |
 | `REDIS_OPERATOR_VERSION` | `0.26.1` |
