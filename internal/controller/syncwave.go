@@ -213,16 +213,16 @@ func waveGate(
 	}
 
 	if now.Sub(since) >= timeout {
-		logger.Info("sync wave did not settle within the timeout, continuing with the next wave",
+		logger.Info("Sync wave did not settle before timeout, started next wave",
 			"wave", wave, "timeout", timeout, "waitingOn", blocker)
 		if recorder != nil {
-			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonSyncWaveTimeout, "SyncWave",
+			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonSyncWaveTimeout, constants.EventActionSyncWave,
 				"Sync wave %d did not settle within %s (waiting on %s), continuing with the next wave",
 				wave, timeout, blocker)
 		}
 		return progress, false
 	}
 
-	logger.Info("holding at sync wave boundary", "wave", wave, "waitingOn", blocker)
+	logger.Info("Held at sync wave boundary", "wave", wave, "waitingOn", blocker)
 	return progress, true
 }

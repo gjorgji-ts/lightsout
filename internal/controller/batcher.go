@@ -35,7 +35,7 @@ import (
 	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
 
-// WorkloadType identifies the type of Kubernetes workload
+// WorkloadType identifies the type of Kubernetes workload.
 type WorkloadType string
 
 const (
@@ -44,7 +44,7 @@ const (
 	WorkloadTypeCronJob     WorkloadType = "CronJob"
 )
 
-// Workload represents a single workload to be scaled
+// Workload represents a single workload to be scaled.
 type Workload struct {
 	Type        WorkloadType
 	Name        string
@@ -57,7 +57,7 @@ type Workload struct {
 	AlwaysOn bool
 }
 
-// WorkloadFromDeployment creates a Workload from a Deployment
+// WorkloadFromDeployment creates a Workload from a Deployment.
 func WorkloadFromDeployment(d *appsv1.Deployment) Workload {
 	return Workload{
 		Type:       WorkloadTypeDeployment,
@@ -68,7 +68,7 @@ func WorkloadFromDeployment(d *appsv1.Deployment) Workload {
 	}
 }
 
-// WorkloadFromStatefulSet creates a Workload from a StatefulSet
+// WorkloadFromStatefulSet creates a Workload from a StatefulSet.
 func WorkloadFromStatefulSet(s *appsv1.StatefulSet) Workload {
 	return Workload{
 		Type:        WorkloadTypeStatefulSet,
@@ -79,7 +79,7 @@ func WorkloadFromStatefulSet(s *appsv1.StatefulSet) Workload {
 	}
 }
 
-// WorkloadFromCronJob creates a Workload from a CronJob
+// WorkloadFromCronJob creates a Workload from a CronJob.
 func WorkloadFromCronJob(c *batchv1.CronJob) Workload {
 	return Workload{
 		Type:      WorkloadTypeCronJob,
@@ -90,7 +90,7 @@ func WorkloadFromCronJob(c *batchv1.CronJob) Workload {
 	}
 }
 
-// scaleWorkloadsResult contains the result of scaling all workloads
+// scaleWorkloadsResult contains the result of scaling all workloads.
 type scaleWorkloadsResult struct {
 	stats          lightsoutv1alpha1.WorkloadStats
 	totalProcessed int
@@ -268,19 +268,18 @@ func collectNamespaceDeployments(ctx context.Context, c client.Client, ns string
 		deploy := &list.Items[i]
 		excluded, err := ShouldExcludeWorkload(deploy.Labels, core.ExcludeLabels)
 		if err != nil {
-			logger.Error(err, "error checking exclusion", "deployment", deploy.Name)
+			logger.Error(err, "Could not check exclusion", "deployment", deploy.Name)
 			continue
 		}
 		if excluded {
 			continue
 		}
 		if !core.IncludeOwnedWorkloads && hasControllerOwner(deploy.OwnerReferences) {
-			logger.V(1).Info("skipping deployment: controlled by another controller", "deployment", deploy.Name, "namespace", ns)
+			logger.V(1).Info("Skipped Deployment", "reason", "controlled by another controller", "deployment", deploy.Name, "namespace", ns)
 			continue
 		}
 		if transferOwnership {
 			if existingOwner := deploy.Labels[constants.ManagedByLabel]; existingOwner != "" && existingOwner != scheduleName {
-				logger.Info("transferring deployment ownership to namespace schedule", "deployment", deploy.Name, "from", existingOwner)
 				// This patches rather than updates. The workload comes from a List, and
 				// an owning operator may have changed its resourceVersion since. Only our
 				// own metadata changes, so a merge patch is sufficient and cannot conflict.
@@ -288,9 +287,10 @@ func collectNamespaceDeployments(ctx context.Context, c client.Client, ns string
 					SetAnnotations: map[string]string{constants.ManagedByAnnotation: scheduleName},
 					SetLabels:      map[string]string{constants.ManagedByLabel: scheduleName},
 				}); updateErr != nil {
-					logger.Error(updateErr, "failed to transfer deployment ownership, skipping", "deployment", deploy.Name)
+					logger.Error(updateErr, "Could not transfer Deployment ownership, skipped it", "deployment", deploy.Name)
 					continue
 				}
+				logger.Info("Transferred Deployment ownership to namespace schedule", "deployment", deploy.Name, "from", existingOwner)
 			}
 		}
 		workloads = append(workloads, WorkloadFromDeployment(deploy))
@@ -309,26 +309,26 @@ func collectNamespaceStatefulSets(ctx context.Context, c client.Client, ns strin
 		sts := &list.Items[i]
 		excluded, err := ShouldExcludeWorkload(sts.Labels, core.ExcludeLabels)
 		if err != nil {
-			logger.Error(err, "error checking exclusion", "statefulset", sts.Name)
+			logger.Error(err, "Could not check exclusion", "statefulset", sts.Name)
 			continue
 		}
 		if excluded {
 			continue
 		}
 		if !core.IncludeOwnedWorkloads && hasControllerOwner(sts.OwnerReferences) {
-			logger.V(1).Info("skipping statefulset: controlled by another controller", "statefulset", sts.Name, "namespace", ns)
+			logger.V(1).Info("Skipped StatefulSet", "reason", "controlled by another controller", "statefulset", sts.Name, "namespace", ns)
 			continue
 		}
 		if transferOwnership {
 			if existingOwner := sts.Labels[constants.ManagedByLabel]; existingOwner != "" && existingOwner != scheduleName {
-				logger.Info("transferring statefulset ownership to namespace schedule", "statefulset", sts.Name, "from", existingOwner)
 				if updateErr := applyMergePatch(ctx, c, sts, objectPatch{
 					SetAnnotations: map[string]string{constants.ManagedByAnnotation: scheduleName},
 					SetLabels:      map[string]string{constants.ManagedByLabel: scheduleName},
 				}); updateErr != nil {
-					logger.Error(updateErr, "failed to transfer statefulset ownership, skipping", "statefulset", sts.Name)
+					logger.Error(updateErr, "Could not transfer StatefulSet ownership, skipped it", "statefulset", sts.Name)
 					continue
 				}
+				logger.Info("Transferred StatefulSet ownership to namespace schedule", "statefulset", sts.Name, "from", existingOwner)
 			}
 		}
 		workloads = append(workloads, WorkloadFromStatefulSet(sts))
@@ -347,26 +347,26 @@ func collectNamespaceCronJobs(ctx context.Context, c client.Client, ns string, c
 		cj := &list.Items[i]
 		excluded, err := ShouldExcludeWorkload(cj.Labels, core.ExcludeLabels)
 		if err != nil {
-			logger.Error(err, "error checking exclusion", "cronjob", cj.Name)
+			logger.Error(err, "Could not check exclusion", "cronjob", cj.Name)
 			continue
 		}
 		if excluded {
 			continue
 		}
 		if !core.IncludeOwnedWorkloads && hasControllerOwner(cj.OwnerReferences) {
-			logger.V(1).Info("skipping cronjob: controlled by another controller", "cronjob", cj.Name, "namespace", ns)
+			logger.V(1).Info("Skipped CronJob", "reason", "controlled by another controller", "cronjob", cj.Name, "namespace", ns)
 			continue
 		}
 		if transferOwnership {
 			if existingOwner := cj.Labels[constants.ManagedByLabel]; existingOwner != "" && existingOwner != scheduleName {
-				logger.Info("transferring cronjob ownership to namespace schedule", "cronjob", cj.Name, "from", existingOwner)
 				if updateErr := applyMergePatch(ctx, c, cj, objectPatch{
 					SetAnnotations: map[string]string{constants.ManagedByAnnotation: scheduleName},
 					SetLabels:      map[string]string{constants.ManagedByLabel: scheduleName},
 				}); updateErr != nil {
-					logger.Error(updateErr, "failed to transfer cronjob ownership, skipping", "cronjob", cj.Name)
+					logger.Error(updateErr, "Could not transfer CronJob ownership, skipped it", "cronjob", cj.Name)
 					continue
 				}
+				logger.Info("Transferred CronJob ownership to namespace schedule", "cronjob", cj.Name, "from", existingOwner)
 			}
 		}
 		workloads = append(workloads, WorkloadFromCronJob(cj))
@@ -414,7 +414,7 @@ func scaleWorkloads(
 	for _, ns := range cfg.Namespaces {
 		list, hpaErr := listHPAs(ctx, c, ns)
 		if hpaErr != nil {
-			logger.Error(hpaErr, "failed to list HPAs, HPA integration disabled for namespace", "namespace", ns)
+			logger.Error(hpaErr, "Could not list HPAs, disabled HPA integration for namespace", "namespace", ns)
 			// nil entry - PatchHPAForDownscale/RestoreHPA gracefully no-op for this namespace
 		} else {
 			hpaLists[ns] = list
@@ -467,7 +467,7 @@ func scaleWorkloads(
 		// Check for context cancellation between workloads for faster shutdown response
 		select {
 		case <-ctx.Done():
-			logger.Info("context cancelled during workload processing, will resume on next reconcile",
+			logger.Info("Stopped workload processing on context cancel, next reconcile resumes it",
 				"processed", totalProcessed, "total", len(workloads))
 			return &scaleWorkloadsResult{
 				stats:          stats,
@@ -510,7 +510,7 @@ func scaleWorkloads(
 		scaleResult, scaleErr := scaleWorkload(ctx, c, w, cfg.ScheduleName, cfg.ScaleUp, hpaLists[w.Namespace])
 
 		if scaleErr != nil {
-			logger.Error(scaleErr, "failed to scale workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
+			logger.Error(scaleErr, "Could not scale workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
 			ScalingErrorsTotal.WithLabelValues(cfg.ScheduleLabel, w.Namespace, string(w.Type)).Inc()
 			ScalingWorkloadsProcessed.WithLabelValues(cfg.ScheduleLabel, direction, "failure").Inc()
 			totalFailed++
@@ -641,7 +641,7 @@ func keepAlwaysOn(
 		if isScaledDownByLightsOut(w) {
 			result, err := scaleWorkload(ctx, c, w, cfg.ScheduleName, true, hpaLists[w.Namespace])
 			if err != nil {
-				logger.Error(err, "failed to restore always-on workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
+				logger.Error(err, "Could not restore always-on workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
 				continue
 			}
 			recordWorkloadEvent(recorder, w, cfg.ScheduleName, cfg.ScheduleKind, true, result)

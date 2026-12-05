@@ -21,12 +21,12 @@ import "time"
 const (
 	// WarmupCheckInterval is how often the controller re-checks pod readiness
 	// while integration resources (ArgoCD apps, FluxCD Kustomizations/HelmReleases)
-	// are in the warming-up state
+	// are in the warming-up state.
 	WarmupCheckInterval = 30 * time.Second
 
 	// DefaultWarmupTimeout is the fallback duration after which the warming-up
 	// label is removed regardless of pod readiness, used when no WarmupTimeout
-	// is configured on the schedule
+	// is configured on the schedule.
 	DefaultWarmupTimeout = 10 * time.Minute
 
 	// TerminationGraceSlack is how long past its own grace period a terminating
@@ -40,4 +40,14 @@ const (
 	// returns, so this poll is the only thing that notices pods which never go
 	// away and keep their nodes alive.
 	TerminationCheckInterval = 5 * time.Minute
+
+	// FinalizerRequeueInterval is the wait after the controller adds its finalizer.
+	// The finalizer changes only metadata, so GenerationChangedPredicate drops the
+	// update event. This requeue starts the first real reconcile.
+	FinalizerRequeueInterval = time.Second
+
+	// RestoreRetryInterval is the wait before the controller retries a restore that
+	// failed for some workloads. Short, because a schedule deletion or an always-on
+	// namespace waits on it.
+	RestoreRetryInterval = 5 * time.Second
 )

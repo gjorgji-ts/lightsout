@@ -76,7 +76,7 @@ func DiscoverFluxResources(
 		fluxList.SetGroupVersionKind(listGVK)
 		if err := c.List(ctx, fluxList); err != nil {
 			if meta.IsNoMatchError(err) {
-				logger.Info("FluxCD CRD not found on cluster, skipping FluxCD integration", "kind", gvk.Kind)
+				logger.Info("Skipped FluxCD integration", "reason", "CRD not found on cluster", "kind", gvk.Kind)
 				return nil, nil
 			}
 			return nil, err
@@ -107,7 +107,7 @@ func DiscoverFluxResources(
 			nsList.SetGroupVersionKind(listGVK)
 			if err := c.List(ctx, nsList, client.InNamespace(ns)); err != nil {
 				if meta.IsNoMatchError(err) {
-					logger.Info("FluxCD CRD not found on cluster, skipping FluxCD integration", "kind", gvk.Kind)
+					logger.Info("Skipped FluxCD integration", "reason", "CRD not found on cluster", "kind", gvk.Kind)
 					return nil, nil
 				}
 				return nil, err
@@ -126,7 +126,7 @@ func DiscoverFluxResources(
 		}
 	}
 
-	logger.V(1).Info("discovered Flux resources", "matched", len(matched))
+	logger.V(1).Info("Discovered Flux resources", "matched", len(matched))
 	return matched, nil
 }
 
@@ -143,9 +143,8 @@ func SuspendFluxResource(
 		labels = make(map[string]string)
 	}
 
-	// Skip if managed by different schedule
 	if managedBy, exists := labels[constants.ManagedByLabel]; exists && managedBy != scheduleName {
-		logger.Info("skipping Flux resource: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped Flux resource", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
@@ -153,13 +152,13 @@ func SuspendFluxResource(
 
 	// Skip if already suspended by user (no managed-by label)
 	if suspended && labels[constants.ManagedByLabel] == "" {
-		logger.V(1).Info("skipping Flux resource: already suspended by user")
+		logger.V(1).Info("Skipped Flux resource", "reason", "already suspended by user")
 		return true, nil
 	}
 
 	// Skip if already suspended down by this schedule (idempotent)
 	if suspended && labels[constants.StateLabel] == constants.StateDown && labels[constants.ManagedByLabel] == scheduleName {
-		logger.V(1).Info("skipping Flux resource: already suspended by this schedule")
+		logger.V(1).Info("Skipped Flux resource", "reason", "already suspended by this schedule")
 		return true, nil
 	}
 
@@ -180,7 +179,7 @@ func SuspendFluxResource(
 		return false, err
 	}
 
-	logger.Info("suspended Flux resource")
+	logger.Info("Suspended Flux resource")
 	return false, nil
 }
 
@@ -199,12 +198,12 @@ func TransitionFluxResourceToWarmingUp(
 	}
 
 	if managedBy, exists := labels[constants.ManagedByLabel]; exists && managedBy != scheduleName {
-		logger.Info("skipping Flux resource: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped Flux resource", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
 	if labels[constants.StateLabel] == constants.StateWarmingUp && labels[constants.ManagedByLabel] == scheduleName {
-		logger.V(1).Info("skipping Flux resource: already in warming-up state")
+		logger.V(1).Info("Skipped Flux resource", "reason", "already warming up")
 		return true, nil
 	}
 
@@ -220,7 +219,7 @@ func TransitionFluxResourceToWarmingUp(
 		return false, err
 	}
 
-	logger.Info("transitioned Flux resource to warming-up")
+	logger.Info("Moved Flux resource to warming-up")
 	return false, nil
 }
 
@@ -235,7 +234,7 @@ func CompleteFluxWarmup(ctx context.Context, c client.Client, obj *unstructured.
 		return err
 	}
 
-	logger.Info("completed warming-up, resumed Flux resource")
+	logger.Info("Resumed Flux resource after warm-up")
 	return nil
 }
 
@@ -252,11 +251,11 @@ func ResumeFluxResource(
 	labels := obj.GetLabels()
 	managedBy, exists := labels[constants.ManagedByLabel]
 	if !exists {
-		logger.V(1).Info("skipping Flux resource: not managed by lightsout")
+		logger.V(1).Info("Skipped Flux resource", "reason", "not managed by lightsout")
 		return true, nil
 	}
 	if managedBy != scheduleName {
-		logger.Info("skipping Flux resource: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped Flux resource", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
@@ -268,7 +267,7 @@ func ResumeFluxResource(
 		return false, err
 	}
 
-	logger.Info("resumed Flux resource during cleanup")
+	logger.Info("Resumed Flux resource during cleanup")
 	return false, nil
 }
 
@@ -287,9 +286,9 @@ func labelFluxResourcesDown(
 
 	resources, err := DiscoverFluxResources(ctx, c, fluxCDSpec, namespaces)
 	if err != nil {
-		logger.Error(err, "failed to discover Flux resources, continuing with workload scaling")
+		logger.Error(err, "Could not discover Flux resources, skipped Flux suspension")
 		if recorder != nil {
-			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, "FluxCDDiscoveryFailed", "FluxCD",
+			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonFluxCDDiscoveryFailed, constants.EventActionFluxCD,
 				"Failed to discover Flux resources: %v", err)
 		}
 		return
@@ -297,7 +296,7 @@ func labelFluxResourcesDown(
 
 	for i := range resources {
 		if _, err := SuspendFluxResource(ctx, c, &resources[i], scheduleName); err != nil {
-			logger.Error(err, "failed to suspend Flux resource", "resource", resources[i].GetName())
+			logger.Error(err, "Could not suspend Flux resource", "resource", resources[i].GetName())
 		}
 	}
 }
@@ -319,9 +318,9 @@ func handleFluxCDWarmup(
 
 	resources, err := DiscoverFluxResources(ctx, c, fluxCDSpec, namespaces)
 	if err != nil {
-		logger.Error(err, "failed to discover Flux resources for warmup handling")
+		logger.Error(err, "Could not discover Flux resources for warm-up")
 		if recorder != nil {
-			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, "FluxCDDiscoveryFailed", "FluxCD",
+			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonFluxCDDiscoveryFailed, constants.EventActionFluxCD,
 				"Failed to discover Flux resources: %v", err)
 		}
 		return false
@@ -350,7 +349,7 @@ func handleFluxCDWarmup(
 		switch state {
 		case constants.StateDown:
 			if _, err := TransitionFluxResourceToWarmingUp(ctx, c, obj, scheduleName, now); err != nil {
-				logger.Error(err, "failed to transition Flux resource to warming-up", "resource", obj.GetName())
+				logger.Error(err, "Could not move Flux resource to warming-up", "resource", obj.GetName())
 			}
 			stillWarmingUp = true
 
@@ -361,7 +360,7 @@ func handleFluxCDWarmup(
 				if parsed, parseErr := time.Parse(time.RFC3339, ts); parseErr == nil {
 					warmingUpSince = parsed
 				} else {
-					logger.Info("malformed warming-up-since annotation, using current time as fallback",
+					logger.Info("Found malformed warming-up-since annotation, used current time",
 						"resource", obj.GetName(), "value", ts)
 				}
 			}
@@ -381,7 +380,7 @@ func handleFluxCDWarmup(
 				// to wait for rather than something that has not started yet.
 				ready, _, readErr = CheckWorkloadReadiness(ctx, c, targetNS)
 				if readErr != nil {
-					logger.Error(readErr, "failed to check workload readiness, will retry",
+					logger.Error(readErr, "Could not check workload readiness, retrying",
 						"resource", obj.GetName(), "namespace", targetNS)
 					stillWarmingUp = true
 					continue
@@ -390,10 +389,10 @@ func handleFluxCDWarmup(
 
 			if ready {
 				if err := CompleteFluxWarmup(ctx, c, obj); err != nil {
-					logger.Error(err, "failed to complete Flux warmup", "resource", obj.GetName())
+					logger.Error(err, "Could not complete Flux warm-up", "resource", obj.GetName())
 					stillWarmingUp = true
 				} else if timedOut {
-					logger.Info("warmup timeout elapsed, Flux resource resumed",
+					logger.Info("Resumed Flux resource after warm-up timeout",
 						"resource", obj.GetName(), "timeout", warmupTimeout)
 				}
 			} else {
@@ -404,7 +403,7 @@ func handleFluxCDWarmup(
 			// Resource has managed-by label but an unrecognised state transition to
 			// warming-up so it is not silently abandoned in a limbo state.
 			if _, err := TransitionFluxResourceToWarmingUp(ctx, c, obj, scheduleName, now); err != nil {
-				logger.Error(err, "failed to transition Flux resource to warming-up from unknown state", "resource", obj.GetName())
+				logger.Error(err, "Could not move Flux resource to warming-up from unknown state", "resource", obj.GetName())
 			}
 			stillWarmingUp = true
 		}

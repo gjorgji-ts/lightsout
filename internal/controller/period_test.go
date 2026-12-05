@@ -270,7 +270,6 @@ func TestCalculatePeriod_Caching(t *testing.T) {
 		t.Logf("Note: States happen to be the same, but cache should have been invalidated")
 	}
 
-	// Verify next transitions are different
 	if result3.NextUpscale.Equal(result1.NextUpscale) && result3.NextDownscale.Equal(result1.NextDownscale) {
 		t.Errorf("expected different next transitions after cache invalidation")
 	}

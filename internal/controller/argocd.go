@@ -66,13 +66,12 @@ func DiscoverArgoCDApps(
 
 	if err := c.List(ctx, list, client.InNamespace(ns)); err != nil {
 		if meta.IsNoMatchError(err) {
-			logger.Info("ArgoCD Application CRD not found on cluster, skipping ArgoCD integration")
+			logger.Info("Skipped ArgoCD integration", "reason", "Application CRD not found on cluster")
 			return nil, nil
 		}
 		return nil, err
 	}
 
-	// Build lookup set for target namespaces
 	targetSet := make(map[string]struct{}, len(targetNamespaces))
 	for _, n := range targetNamespaces {
 		targetSet[n] = struct{}{}
@@ -89,7 +88,7 @@ func DiscoverArgoCDApps(
 		}
 	}
 
-	logger.V(1).Info("discovered ArgoCD apps", "total", len(list.Items), "matched", len(matched))
+	logger.V(1).Info("Discovered ArgoCD apps", "total", len(list.Items), "matched", len(matched))
 	return matched, nil
 }
 
@@ -103,15 +102,13 @@ func LabelArgoCDAppDown(ctx context.Context, c client.Client, app *unstructured.
 		labels = make(map[string]string)
 	}
 
-	// Skip if managed by different schedule
 	if managedBy, exists := labels[constants.ManagedByLabel]; exists && managedBy != scheduleName {
-		logger.Info("skipping ArgoCD app: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped ArgoCD app", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
-	// Skip if already labeled down by this schedule
 	if labels[constants.StateLabel] == constants.StateDown && labels[constants.ManagedByLabel] == scheduleName {
-		logger.V(1).Info("skipping ArgoCD app: already labeled down")
+		logger.V(1).Info("Skipped ArgoCD app", "reason", "already labeled down")
 		return true, nil
 	}
 
@@ -133,7 +130,7 @@ func LabelArgoCDAppDown(ctx context.Context, c client.Client, app *unstructured.
 		return false, err
 	}
 
-	logger.Info("labeled ArgoCD app as down")
+	logger.Info("Labeled ArgoCD app as down")
 	return false, nil
 }
 
@@ -147,13 +144,12 @@ func RemoveArgoCDAppLabels(ctx context.Context, c client.Client, app *unstructur
 	// Skip if no managed-by label (not managed by lightsout)
 	managedBy, exists := labels[constants.ManagedByLabel]
 	if !exists {
-		logger.V(1).Info("skipping ArgoCD app: not managed by lightsout")
+		logger.V(1).Info("Skipped ArgoCD app", "reason", "not managed by lightsout")
 		return true, nil
 	}
 
-	// Skip if managed by different schedule
 	if managedBy != scheduleName {
-		logger.Info("skipping ArgoCD app: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped ArgoCD app", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
@@ -163,7 +159,7 @@ func RemoveArgoCDAppLabels(ctx context.Context, c client.Client, app *unstructur
 		return false, err
 	}
 
-	logger.Info("removed lightsout labels from ArgoCD app")
+	logger.Info("Removed lightsout labels from ArgoCD app")
 	return false, nil
 }
 
@@ -179,15 +175,13 @@ func LabelArgoCDAppWarmingUp(ctx context.Context, c client.Client, app *unstruct
 		labels = make(map[string]string)
 	}
 
-	// Skip if managed by different schedule
 	if managedBy, exists := labels[constants.ManagedByLabel]; exists && managedBy != scheduleName {
-		logger.Info("skipping ArgoCD app: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped ArgoCD app", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
-	// Skip if already in warming-up state
 	if labels[constants.StateLabel] == constants.StateWarmingUp && labels[constants.ManagedByLabel] == scheduleName {
-		logger.V(1).Info("skipping ArgoCD app: already in warming-up state")
+		logger.V(1).Info("Skipped ArgoCD app", "reason", "already warming up")
 		return true, nil
 	}
 
@@ -203,7 +197,7 @@ func LabelArgoCDAppWarmingUp(ctx context.Context, c client.Client, app *unstruct
 		return false, err
 	}
 
-	logger.Info("labeled ArgoCD app as warming-up")
+	logger.Info("Labeled ArgoCD app as warming-up")
 	return false, nil
 }
 
@@ -323,9 +317,9 @@ func labelArgoCDAppsDown(
 
 	apps, err := DiscoverArgoCDApps(ctx, c, argoCDSpec, namespaces)
 	if err != nil {
-		logger.Error(err, "failed to discover ArgoCD apps, continuing with workload scaling")
+		logger.Error(err, "Could not discover ArgoCD apps, skipped ArgoCD labeling")
 		if recorder != nil {
-			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, "ArgoCDDiscoveryFailed", "ArgoCD",
+			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonArgoCDDiscoveryFailed, constants.EventActionArgoCD,
 				"Failed to discover ArgoCD apps: %v", err)
 		}
 		return
@@ -333,7 +327,7 @@ func labelArgoCDAppsDown(
 
 	for i := range apps {
 		if _, err := LabelArgoCDAppDown(ctx, c, &apps[i], scheduleName); err != nil {
-			logger.Error(err, "failed to label ArgoCD app", "app", apps[i].GetName())
+			logger.Error(err, "Could not label ArgoCD app", "app", apps[i].GetName())
 		}
 	}
 }
@@ -357,9 +351,9 @@ func handleArgoCDWarmup(
 
 	apps, err := DiscoverArgoCDApps(ctx, c, argoCDSpec, namespaces)
 	if err != nil {
-		logger.Error(err, "failed to discover ArgoCD apps for warmup handling")
+		logger.Error(err, "Could not discover ArgoCD apps for warm-up")
 		if recorder != nil {
-			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, "ArgoCDDiscoveryFailed", "ArgoCD",
+			recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonArgoCDDiscoveryFailed, constants.EventActionArgoCD,
 				"Failed to discover ArgoCD apps: %v", err)
 		}
 		return false
@@ -381,7 +375,7 @@ func handleArgoCDWarmup(
 		case constants.StateDown:
 			// Workloads just scaled up — transition to warming-up
 			if _, err := LabelArgoCDAppWarmingUp(ctx, c, app, scheduleName, now); err != nil {
-				logger.Error(err, "failed to label ArgoCD app as warming-up", "app", app.GetName())
+				logger.Error(err, "Could not label ArgoCD app as warming-up", "app", app.GetName())
 			}
 			stillWarmingUp = true
 
@@ -394,7 +388,7 @@ func handleArgoCDWarmup(
 				if parsed, parseErr := time.Parse(time.RFC3339, ts); parseErr == nil {
 					warmingUpSince = parsed
 				} else {
-					logger.Info("malformed warming-up-since annotation, using current time as fallback",
+					logger.Info("Found malformed warming-up-since annotation, used current time",
 						"app", app.GetName(), "value", ts)
 				}
 			}
@@ -410,22 +404,22 @@ func handleArgoCDWarmup(
 				// to wait for rather than something that has not started yet.
 				ready, _, readErr = CheckWorkloadReadiness(ctx, c, destNS)
 				if readErr != nil {
-					logger.Error(readErr, "failed to check workload readiness, will retry",
+					logger.Error(readErr, "Could not check workload readiness, retrying",
 						"app", app.GetName(), "namespace", destNS)
 					stillWarmingUp = true
 					continue
 				}
 			} else if !ready {
-				logger.Info("ArgoCD app has no destination namespace, warming-up will complete on timeout",
+				logger.Info("Found ArgoCD app without destination namespace, warm-up ends on timeout",
 					"app", app.GetName(), "timeout", warmupTimeout)
 			}
 
 			if ready {
 				if err := CompleteArgoCDWarmup(ctx, c, app); err != nil {
-					logger.Error(err, "failed to complete ArgoCD warmup", "app", app.GetName())
+					logger.Error(err, "Could not complete ArgoCD warm-up", "app", app.GetName())
 					stillWarmingUp = true
 				} else if timedOut {
-					logger.Info("warmup timeout elapsed, labels removed from ArgoCD app",
+					logger.Info("Removed labels from ArgoCD app after warm-up timeout",
 						"app", app.GetName(), "timeout", warmupTimeout)
 				}
 			} else {
@@ -449,6 +443,6 @@ func CompleteArgoCDWarmup(ctx context.Context, c client.Client, app *unstructure
 	}); err != nil {
 		return err
 	}
-	logger.Info("completed warming-up, removed labels from ArgoCD app")
+	logger.Info("Removed labels from ArgoCD app after warm-up")
 	return nil
 }

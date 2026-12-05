@@ -7,12 +7,14 @@ linters:
     - copyloopvar
     - dupl
     - errcheck
+    - errorlint
     - ginkgolinter
     - goconst
     - gocyclo
     - govet
     - ineffassign
     - lll
+    - loggercheck
     - misspell
     - nakedret
     - prealloc

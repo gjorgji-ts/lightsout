@@ -30,21 +30,21 @@ import (
 
 var lightsoutnamespaceschedulelog = logf.Log.WithName("lightsoutnamespaceschedule-resource")
 
-// LightsOutNamespaceScheduleValidator handles validation
+// LightsOutNamespaceScheduleValidator handles validation.
 type LightsOutNamespaceScheduleValidator struct {
 	Client client.Client
 }
 
-// LightsOutNamespaceScheduleDefaulter handles defaulting
+// LightsOutNamespaceScheduleDefaulter handles defaulting.
 type LightsOutNamespaceScheduleDefaulter struct{}
 
 // +kubebuilder:webhook:path=/mutate-lightsout-techsupport-mk-v1alpha1-lightsoutnamespaceschedule,mutating=true,failurePolicy=fail,sideEffects=None,groups=lightsout.techsupport.mk,resources=lightsoutnamespaceschedules,verbs=create;update,versions=v1alpha1,name=mlightsoutnamespaceschedule.kb.io,admissionReviewVersions=v1
 
 var _ admission.Defaulter[*lightsoutv1alpha1.LightsOutNamespaceSchedule] = &LightsOutNamespaceScheduleDefaulter{}
 
-// Default implements admission.Defaulter
+// Default implements admission.Defaulter.
 func (d *LightsOutNamespaceScheduleDefaulter) Default(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) error {
-	lightsoutnamespaceschedulelog.Info("defaulting", "name", schedule.Name, "namespace", schedule.Namespace)
+	lightsoutnamespaceschedulelog.Info("Received default request", "name", schedule.Name, "namespace", schedule.Namespace)
 	if schedule.Spec.Timezone == "" {
 		schedule.Spec.Timezone = constants.DefaultTimezone
 	}
@@ -55,9 +55,9 @@ func (d *LightsOutNamespaceScheduleDefaulter) Default(ctx context.Context, sched
 
 var _ admission.Validator[*lightsoutv1alpha1.LightsOutNamespaceSchedule] = &LightsOutNamespaceScheduleValidator{}
 
-// ValidateCreate implements admission.Validator
+// ValidateCreate implements admission.Validator.
 func (v *LightsOutNamespaceScheduleValidator) ValidateCreate(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (admission.Warnings, error) {
-	lightsoutnamespaceschedulelog.Info("validating create", "name", schedule.Name, "namespace", schedule.Namespace)
+	lightsoutnamespaceschedulelog.Info("Received create validation request", "name", schedule.Name, "namespace", schedule.Namespace)
 	if err := ValidateScheduleCore(&schedule.Spec.LightsOutScheduleCore); err != nil {
 		return nil, err
 	}
@@ -65,9 +65,9 @@ func (v *LightsOutNamespaceScheduleValidator) ValidateCreate(ctx context.Context
 	return warnings, nil
 }
 
-// ValidateUpdate implements admission.Validator
+// ValidateUpdate implements admission.Validator.
 func (v *LightsOutNamespaceScheduleValidator) ValidateUpdate(ctx context.Context, oldSchedule, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (admission.Warnings, error) {
-	lightsoutnamespaceschedulelog.Info("validating update", "name", schedule.Name, "namespace", schedule.Namespace)
+	lightsoutnamespaceschedulelog.Info("Received update validation request", "name", schedule.Name, "namespace", schedule.Namespace)
 	if err := ValidateScheduleCore(&schedule.Spec.LightsOutScheduleCore); err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (v *LightsOutNamespaceScheduleValidator) ValidateUpdate(ctx context.Context
 	return warnings, nil
 }
 
-// ValidateDelete implements admission.Validator
+// ValidateDelete implements admission.Validator.
 func (v *LightsOutNamespaceScheduleValidator) ValidateDelete(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (admission.Warnings, error) {
 	return nil, nil
 }
@@ -86,7 +86,7 @@ func (v *LightsOutNamespaceScheduleValidator) checkGlobalScheduleOverlap(ctx con
 
 	var globalList lightsoutv1alpha1.LightsOutScheduleList
 	if err := v.Client.List(ctx, &globalList); err != nil {
-		lightsoutnamespaceschedulelog.Error(err, "failed to list global schedules for overlap check")
+		lightsoutnamespaceschedulelog.Error(err, "Could not list cluster schedules for overlap check")
 		return admission.Warnings{"overlap check could not be completed: failed to list LightsOutSchedule resources; verify manually that no global schedule targets this namespace"}
 	}
 

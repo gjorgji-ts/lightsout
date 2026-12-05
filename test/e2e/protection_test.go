@@ -400,7 +400,7 @@ spec:
 	})
 })
 
-// Helper function for creating deployments with labels
+// Helper function for creating deployments with labels.
 func createDeploymentWithLabels(namespace, name string, replicas int, labels map[string]string) {
 	metadataLabelsYAML := ""
 	for k, v := range labels {

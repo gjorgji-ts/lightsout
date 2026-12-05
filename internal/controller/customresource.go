@@ -81,7 +81,7 @@ func DiscoverCustomResources(
 
 		if err := c.List(ctx, list, opts...); err != nil {
 			if meta.IsNoMatchError(err) {
-				logger.Info("custom resource CRD not found on cluster, skipping",
+				logger.Info("Skipped custom resource kind", "reason", "CRD not found on cluster",
 					"group", cfg.Group, "version", cfg.Version, "kind", cfg.Kind)
 				return nil, nil
 			}
@@ -117,14 +117,14 @@ func TurnCustomResourceDown(
 	}
 
 	if managedBy, exists := labels[constants.ManagedByLabel]; exists && managedBy != scheduleName {
-		logger.Info("skipping custom resource: managed by different schedule", "managedBy", managedBy)
+		logger.Info("Skipped custom resource", "reason", "managed by another schedule", "managedBy", managedBy)
 		return true, nil
 	}
 
 	// Already down under this schedule: the captured originals must not be
 	// overwritten with the values we ourselves wrote.
 	if labels[constants.StateLabel] == constants.StateDown && labels[constants.ManagedByLabel] == scheduleName {
-		logger.V(1).Info("skipping custom resource: already turned down by this schedule")
+		logger.V(1).Info("Skipped custom resource", "reason", "already turned down by this schedule")
 		return true, nil
 	}
 
@@ -144,7 +144,7 @@ func TurnCustomResourceDown(
 
 		paths := jsonpointer.Expand(obj.Object, tokens)
 		if len(paths) == 0 {
-			logger.Info("field path matched nothing on custom resource, skipping field", "path", field.Path)
+			logger.Info("Skipped custom resource field", "reason", "path matched nothing", "path", field.Path)
 			continue
 		}
 
@@ -159,7 +159,7 @@ func TurnCustomResourceDown(
 	}
 
 	if len(captured) == 0 {
-		logger.Info("no fields matched on custom resource, nothing to turn down")
+		logger.Info("Skipped custom resource", "reason", "no fields matched")
 		return true, nil
 	}
 
@@ -196,7 +196,7 @@ func TurnCustomResourceDown(
 		return false, err
 	}
 
-	logger.Info("turned down custom resource", "fields", len(captured))
+	logger.Info("Turned down custom resource", "fields", len(captured))
 	return false, nil
 }
 
@@ -215,7 +215,7 @@ func RestoreCustomResourceFields(
 
 	labels := obj.GetLabels()
 	if labels[constants.ManagedByLabel] != scheduleName {
-		logger.V(1).Info("skipping custom resource: not managed by this schedule")
+		logger.V(1).Info("Skipped custom resource", "reason", "not managed by this schedule")
 		return true, nil
 	}
 	if labels[constants.StateLabel] != constants.StateDown {
@@ -226,8 +226,11 @@ func RestoreCustomResourceFields(
 	annotations := obj.GetAnnotations()
 	encoded := annotations[constants.OriginalFieldsAnnotation]
 	if encoded == "" {
-		logger.Info("custom resource has no captured fields, clearing lightsout state")
-		return true, clearCustomResourceState(ctx, c, obj)
+		if err := clearCustomResourceState(ctx, c, obj); err != nil {
+			return true, err
+		}
+		logger.Info("Cleared lightsout state from custom resource", "reason", "no captured fields")
+		return true, nil
 	}
 
 	var captured map[string]capturedField
@@ -274,7 +277,7 @@ func RestoreCustomResourceFields(
 		return false, err
 	}
 
-	logger.Info("restored custom resource, warming up", "fields", len(captured))
+	logger.Info("Restored custom resource, started warm-up", "fields", len(captured))
 	return false, nil
 }
 
@@ -322,7 +325,7 @@ func DeleteCustomResources(
 			}
 			return deleted, fmt.Errorf("deleting %s %s/%s: %w", cfg.Kind, obj.GetNamespace(), obj.GetName(), err)
 		}
-		logger.Info("deleted custom resource", "kind", cfg.Kind, "name", obj.GetName(), "namespace", obj.GetNamespace())
+		logger.Info("Deleted custom resource", "kind", cfg.Kind, "name", obj.GetName(), "namespace", obj.GetNamespace())
 		deleted++
 	}
 
@@ -350,8 +353,8 @@ func customResourcesDown(
 		if cfg.Delete {
 			deleted, err := DeleteCustomResources(ctx, c, cfg, namespaces)
 			if err != nil {
-				logger.Error(err, "failed to delete custom resources", "kind", cfg.Kind)
-				emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceDeleteFailed",
+				logger.Error(err, "Could not delete custom resources", "kind", cfg.Kind)
+				emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceDeleteFailed,
 					"Failed to delete %s resources: %v", cfg.Kind, err)
 				continue
 			}
@@ -366,8 +369,8 @@ func customResourcesDown(
 
 		resources, err := DiscoverCustomResources(ctx, c, cfg, namespaces)
 		if err != nil {
-			logger.Error(err, "failed to discover custom resources", "kind", cfg.Kind)
-			emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceDiscoveryFailed",
+			logger.Error(err, "Could not discover custom resources", "kind", cfg.Kind)
+			emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceDiscoveryFailed,
 				"Failed to discover %s resources: %v", cfg.Kind, err)
 			continue
 		}
@@ -377,9 +380,9 @@ func customResourcesDown(
 			obj := &resources[j]
 			skipped, err := TurnCustomResourceDown(ctx, c, obj, cfg, scheduleName)
 			if err != nil {
-				logger.Error(err, "failed to turn down custom resource", "kind", cfg.Kind, "name", obj.GetName())
+				logger.Error(err, "Could not turn down custom resource", "kind", cfg.Kind, "name", obj.GetName())
 				ScalingErrorsTotal.WithLabelValues(scheduleLabel, obj.GetNamespace(), cfg.Kind).Inc()
-				emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceDownFailed",
+				emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceDownFailed,
 					"Failed to turn down %s %s/%s: %v", cfg.Kind, obj.GetNamespace(), obj.GetName(), err)
 				continue
 			}
@@ -418,8 +421,8 @@ func customResourcesUp(
 
 		resources, err := DiscoverCustomResources(ctx, c, cfg, namespaces)
 		if err != nil {
-			logger.Error(err, "failed to discover custom resources", "kind", cfg.Kind)
-			emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceDiscoveryFailed",
+			logger.Error(err, "Could not discover custom resources", "kind", cfg.Kind)
+			emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceDiscoveryFailed,
 				"Failed to discover %s resources: %v", cfg.Kind, err)
 			continue
 		}
@@ -436,9 +439,9 @@ func customResourcesUp(
 			obj := &resources[j]
 			skipped, err := RestoreCustomResourceFields(ctx, c, obj, scheduleName, now)
 			if err != nil {
-				logger.Error(err, "failed to restore custom resource", "kind", cfg.Kind, "name", obj.GetName())
+				logger.Error(err, "Could not restore custom resource", "kind", cfg.Kind, "name", obj.GetName())
 				ScalingErrorsTotal.WithLabelValues(scheduleLabel, obj.GetNamespace(), cfg.Kind).Inc()
-				emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceUpFailed",
+				emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceUpFailed,
 					"Failed to restore %s %s/%s: %v", cfg.Kind, obj.GetNamespace(), obj.GetName(), err)
 				continue
 			}
@@ -490,8 +493,8 @@ func handleCustomResourceWarmup(
 
 		resources, err := DiscoverCustomResources(ctx, c, cfg, namespaces)
 		if err != nil {
-			logger.Error(err, "failed to discover custom resources for warmup", "kind", cfg.Kind)
-			emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceDiscoveryFailed",
+			logger.Error(err, "Could not discover custom resources for warm-up", "kind", cfg.Kind)
+			emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceDiscoveryFailed,
 				"Failed to discover %s resources: %v", cfg.Kind, err)
 			continue
 		}
@@ -512,7 +515,7 @@ func handleCustomResourceWarmup(
 				if parsed, parseErr := time.Parse(time.RFC3339, ts); parseErr == nil {
 					warmingUpSince = parsed
 				} else {
-					logger.Info("malformed warming-up-since annotation, using current time as fallback",
+					logger.Info("Found malformed warming-up-since annotation, used current time",
 						"customResource", obj.GetName(), "value", ts)
 				}
 			}
@@ -525,7 +528,7 @@ func handleCustomResourceWarmup(
 				var readErr error
 				nsReady, observed, readErr = CheckWorkloadReadiness(ctx, c, ns)
 				if readErr != nil {
-					logger.Error(readErr, "failed to check workload readiness, will retry", "namespace", ns)
+					logger.Error(readErr, "Could not check workload readiness, retrying", "namespace", ns)
 					stillWarmingUp = true
 					continue
 				}
@@ -551,14 +554,14 @@ func handleCustomResourceWarmup(
 			}
 
 			if err := clearCustomResourceState(ctx, c, obj); err != nil {
-				logger.Error(err, "failed to complete custom resource warmup", "customResource", obj.GetName())
+				logger.Error(err, "Could not complete custom resource warm-up", "customResource", obj.GetName())
 				stillWarmingUp = true
 				continue
 			}
 			if timedOut && !ready {
-				logger.Info("warmup timeout elapsed, releasing custom resource",
+				logger.Info("Released custom resource after warm-up timeout",
 					"customResource", obj.GetName(), "timeout", warmupTimeout)
-				emitCustomResourceWarning(recorder, scheduleObj, "CustomResourceWarmupTimeout",
+				emitCustomResourceWarning(recorder, scheduleObj, constants.EventReasonCustomResourceWarmupTimeout,
 					"%s %s/%s did not become ready within %s, scaling workloads up anyway",
 					obj.GetKind(), obj.GetNamespace(), obj.GetName(), warmupTimeout)
 			}
@@ -626,14 +629,14 @@ func matchesReadyWhen(ctx context.Context, obj *unstructured.Unstructured, match
 	for _, match := range matches {
 		tokens, err := jsonpointer.Parse(match.Path)
 		if err != nil {
-			logger.Error(err, "invalid readyWhen path, treating custom resource as not ready",
+			logger.Error(err, "Found invalid readyWhen path, treated custom resource as not ready",
 				"customResource", obj.GetName(), "path", match.Path)
 			return false
 		}
 
 		var want any
 		if err := json.Unmarshal(match.Value.Raw, &want); err != nil {
-			logger.Error(err, "invalid readyWhen value, treating custom resource as not ready",
+			logger.Error(err, "Found invalid readyWhen value, treated custom resource as not ready",
 				"customResource", obj.GetName(), "path", match.Path)
 			return false
 		}
@@ -698,7 +701,7 @@ func restoreAllCustomResources(
 					fmt.Sprintf("%s %s/%s: %v", cfg.Kind, obj.GetNamespace(), obj.GetName(), err))
 				continue
 			}
-			logger.V(1).Info("restored custom resource during cleanup", "kind", cfg.Kind, "name", obj.GetName())
+			logger.V(1).Info("Restored custom resource during cleanup", "kind", cfg.Kind, "name", obj.GetName())
 		}
 	}
 
@@ -709,5 +712,5 @@ func emitCustomResourceWarning(recorder events.EventRecorder, scheduleObj runtim
 	if recorder == nil {
 		return
 	}
-	recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, reason, "CustomResource", format, args...)
+	recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, reason, constants.EventActionCustomResource, format, args...)
 }

@@ -31,18 +31,17 @@ import (
 	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
 
-// SystemNamespaces that should always be excluded
+// SystemNamespaces that should always be excluded.
 var SystemNamespaces = map[string]bool{
 	"kube-system":     true,
 	"kube-public":     true,
 	"kube-node-lease": true,
 }
 
-// DiscoverNamespaces returns the list of namespaces to manage based on the schedule spec
+// DiscoverNamespaces returns the list of namespaces to manage based on the schedule spec.
 func DiscoverNamespaces(ctx context.Context, c client.Client, spec *lightsoutv1alpha1.LightsOutScheduleSpec) ([]string, error) {
 	namespaceSet := make(map[string]bool)
 
-	// Add namespaces from label selector
 	if spec.NamespaceSelector != nil {
 		selector, err := metav1.LabelSelectorAsSelector(spec.NamespaceSelector)
 		if err != nil {
@@ -66,17 +65,14 @@ func DiscoverNamespaces(ctx context.Context, c client.Client, spec *lightsoutv1a
 		namespaceSet[ns] = true
 	}
 
-	// Remove excluded namespaces
 	for _, ns := range spec.ExcludeNamespaces {
 		delete(namespaceSet, ns)
 	}
 
-	// Remove system namespaces
 	for ns := range SystemNamespaces {
 		delete(namespaceSet, ns)
 	}
 
-	// Convert to sorted slice
 	result := make([]string, 0, len(namespaceSet))
 	for ns := range namespaceSet {
 		result = append(result, ns)
@@ -141,7 +137,7 @@ func skippedStatus(alwaysOnNamespaces []string, workloads []lightsoutv1alpha1.Sk
 	return out
 }
 
-// ShouldExcludeWorkload checks if a workload should be excluded based on labels
+// ShouldExcludeWorkload checks if a workload should be excluded based on labels.
 func ShouldExcludeWorkload(workloadLabels map[string]string, excludeSelector *metav1.LabelSelector) (bool, error) {
 	if excludeSelector == nil {
 		return false, nil

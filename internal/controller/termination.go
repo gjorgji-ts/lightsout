@@ -135,7 +135,7 @@ func reportStuckTerminatingPods(
 		names = names[:maxReportedStuckPods]
 	}
 
-	log.FromContext(ctx).Info("pods are stuck terminating after downscale",
+	log.FromContext(ctx).Info("Found pods stuck terminating after downscale",
 		"count", report.Stuck, "pods", strings.Join(names, ", "))
 
 	if recorder != nil && scheduleObj != nil {
