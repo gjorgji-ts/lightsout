@@ -5,8 +5,8 @@ set -euxo pipefail
 # and kubebuilder with cliVersion in PROJECT. The Makefile pins helm, and
 # devcontainer.json pins Docker-in-Docker and Kind.
 KUBECTL_VERSION=v1.37.3
-KUBEBUILDER_VERSION=v4.10.1
-PREK_VERSION=v0.5.12
+KUBEBUILDER_VERSION=v4.16.0
+PREK_VERSION=v0.6.0
 
 ARCH=$(go env GOARCH)
 

@@ -77,11 +77,11 @@ make test-e2e
 
 If you use Docker Desktop, apply the [Kind settings for Docker Desktop](https://kind.sigs.k8s.io/docs/user/quick-start/#settings-for-docker-desktop).
 
-The run tears the cluster down afterwards. To keep it for debugging, set `SKIP_CLEANUP=true`, or call the targets yourself:
+A passing run deletes the cluster. A failing run keeps it, so you can inspect it. Delete it with `make cleanup-test-e2e`. To keep the cluster after a passing run, call the targets yourself:
 
 ```bash
 make setup-test-e2e
-KIND_CLUSTER=lightsout-test-e2e go test -tags=e2e ./test/e2e/ -v -ginkgo.v -timeout 20m
+KIND_CLUSTER=lightsout-test-e2e go test -tags=e2e ./test/e2e/ -v -ginkgo.v -timeout 60m
 ```
 
 The operator integration cases are separate, because installing every operator at once exhausts most machines. For those, see [test/e2e/README.md](test/e2e/README.md).

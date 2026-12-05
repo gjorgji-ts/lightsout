@@ -281,8 +281,8 @@ GITLEAKS ?= $(LOCALBIN)/gitleaks
 HELM ?= $(LOCALBIN)/helm
 
 ## Tool Versions
-KUSTOMIZE_VERSION ?= v5.7.1
-CONTROLLER_TOOLS_VERSION ?= v0.19.0
+KUSTOMIZE_VERSION ?= v5.8.3
+CONTROLLER_TOOLS_VERSION ?= v0.23.0
 
 #ENVTEST_VERSION is the version of controller-runtime release branch to fetch the envtest setup script (i.e. release-0.20)
 ENVTEST_VERSION ?= $(shell v='$(call gomodver,sigs.k8s.io/controller-runtime)'; \
@@ -295,12 +295,12 @@ ENVTEST_K8S_VERSION ?= $(shell v='$(call gomodver,k8s.io/api)'; \
   printf '%s\n' "$$v" | sed -E 's/^v?[0-9]+\.([0-9]+).*/1.\1/')
 
 GOLANGCI_LINT_VERSION ?= v2.15.0
-GO_LICENSES_VERSION ?= v1.6.0
+GO_LICENSES_VERSION ?= v2.0.1
 # Keep GITLEAKS_VERSION in sync with the gitleaks rev in .pre-commit-config.yaml.
 GITLEAKS_VERSION ?= v8.30.1
 GOVULNCHECK_VERSION ?= v1.10.0
 # Keep HELM_VERSION in sync with azure/setup-helm in .github/workflows/main-release.yml.
-HELM_VERSION ?= v4.3.1
+HELM_VERSION ?= v4.3.2
 
 # KIND_NODE_VERSION pins the Kind node image for e2e (e.g. v1.37.0). Empty = kind binary default.
 # Set to match ENVTEST_K8S_VERSION once the installed kind binary publishes that node image.
@@ -336,7 +336,7 @@ $(GOLANGCI_LINT): $(LOCALBIN)
 .PHONY: go-licenses
 go-licenses: $(GO_LICENSES) ## Download go-licenses locally if necessary.
 $(GO_LICENSES): $(LOCALBIN)
-	$(call go-install-tool,$(GO_LICENSES),github.com/google/go-licenses,$(GO_LICENSES_VERSION))
+	$(call go-install-tool,$(GO_LICENSES),github.com/google/go-licenses/v2,$(GO_LICENSES_VERSION))
 
 .PHONY: gitleaks
 gitleaks: $(GITLEAKS) ## Download gitleaks locally if necessary.
