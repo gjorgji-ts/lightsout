@@ -238,11 +238,12 @@ func annotate(kind, namespace, name, keyValue string) {
 }
 
 // deleteAll deletes the schedule first, so its finalizer restores workloads while
-// the namespaces still exist, then deletes the namespaces.
+// the namespaces still exist, then deletes the namespaces. It does not wait for a
+// namespace to go: one pod with a finalizer would otherwise freeze every later spec.
 func deleteAll(scheduleKind, scheduleName, scheduleNamespace string, namespaces ...string) {
 	_, _ = utils.Run(exec.Command("kubectl", "delete", scheduleKind, scheduleName, "-n", scheduleNamespace, "--ignore-not-found"))
 	for _, ns := range namespaces {
-		_, _ = utils.Run(exec.Command("kubectl", "delete", "ns", ns, "--ignore-not-found"))
+		_, _ = utils.Run(exec.Command("kubectl", "delete", "ns", ns, "--ignore-not-found", "--wait=false"))
 	}
 }
 
