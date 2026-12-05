@@ -135,6 +135,15 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		return ctrl.Result{}, err
 	}
 
+	// Drop always-on namespaces before the orphan release below. Anything this schedule
+	// scaled down in one of them before the annotation was added is then restored.
+	targetNamespaces, alwaysOnNamespaces, err := FilterAlwaysOnNamespaces(ctx, r.Client, targetNamespaces)
+	if err != nil {
+		logger.Error(err, "failed to filter always-on namespaces")
+		r.setErrorCondition(ctx, &schedule, err)
+		return ctrl.Result{}, err
+	}
+
 	// Release any workloads this schedule still owns in namespaces that have dropped
 	// out of its target set (e.g. removed from spec.namespaces). Without this they keep
 	// the managed-by annotation/label forever, stranded scaled-down and unclaimable.
@@ -215,6 +224,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		// While scale-up is deferred no workloads were visited, so the stats from the
 		// downscale still describe reality: everything is down and waiting.
 		schedule.Status.WorkloadStats = stats
+		schedule.Status.SkippedWorkloads = skippedStatus(alwaysOnNamespaces, scaleResult.skipped)
 	}
 	schedule.Status.ObservedGeneration = schedule.Generation
 	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
@@ -235,7 +245,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
 		Status:             metav1.ConditionTrue,
-		Reason:             "ReconcileSucceeded",
+		Reason:             constants.ConditionReasonReconcileSucceeded,
 		Message:            "Successfully reconciled schedule",
 		ObservedGeneration: schedule.Generation,
 	})
@@ -249,6 +259,9 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	// no workload was touched, so there is nothing to report.
 	if !deferWorkloadScaleUp {
 		recordScalingEvents(r.Recorder, &schedule, scaleUp, stats, namespaces)
+	}
+	if !scaleUp {
+		recordAlwaysOnNamespaceEvents(r.Recorder, &schedule, alwaysOnNamespaces)
 	}
 
 	// Record metrics

@@ -102,3 +102,16 @@ func recordScalingEvents(recorder events.EventRecorder, scheduleObj runtime.Obje
 			len(namespaces), stats.DeploymentsManaged, stats.StatefulSetsManaged, stats.CronJobsManaged)
 	}
 }
+
+// recordAlwaysOnNamespaceEvents emits one AlwaysOn event on the schedule for each
+// namespace a downscale left running because of the always-on annotation. It is a
+// no-op when recorder is nil.
+func recordAlwaysOnNamespaceEvents(recorder events.EventRecorder, scheduleObj runtime.Object, namespaces []string) {
+	if recorder == nil {
+		return
+	}
+	for _, ns := range namespaces {
+		recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, "Skip",
+			"Namespace %q left running: the %s annotation is set", ns, constants.AlwaysOnAnnotation)
+	}
+}

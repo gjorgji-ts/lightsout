@@ -13,7 +13,7 @@ Both share `e2e_suite_test.go`. It builds the manager image, loads it into Kind,
 
 ## Core behaviour tests
 
-Scaling, namespace targeting, HPA, safety protections, webhooks, schedule lifecycle, namespace schedules and sync waves. Run them with `make test-e2e`, which takes roughly 23 minutes. `Stuck Termination` accounts for 6 of those on its own, because it watches the count across a full check interval. `Sync waves` accounts for 6 more, because every wave is waited for in real time.
+Scaling, namespace targeting, HPA, safety protections, always-on annotations, webhooks, schedule lifecycle, namespace schedules and sync waves. Run them with `make test-e2e`, which takes roughly 26 minutes. `Stuck Termination` accounts for 6 of those on its own, because it watches the count across a full check interval. `Sync waves` accounts for 6 more, because every wave is waited for in real time.
 
 ### How the sync wave case holds a wave
 

@@ -54,6 +54,7 @@ type LightsOutNamespaceScheduleReconciler struct {
 // +kubebuilder:rbac:groups=lightsout.techsupport.mk,resources=lightsoutnamespaceschedules/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=lightsout.techsupport.mk,resources=lightsoutnamespaceschedules/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=batch,resources=cronjobs,verbs=get;list;watch;update;patch
@@ -121,6 +122,17 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	// Add state to logger context now that we know the period
 	logger = logger.WithValues("state", period.State)
 	ctx = log.IntoContext(ctx, logger)
+
+	// An always-on namespace is left out whole, the same as in a cluster schedule.
+	var ns corev1.Namespace
+	if err := r.Get(ctx, client.ObjectKey{Name: schedule.Namespace}, &ns); client.IgnoreNotFound(err) != nil {
+		logger.Error(err, "failed to get namespace")
+		r.setErrorCondition(ctx, &schedule, err)
+		return ctrl.Result{}, err
+	}
+	if isAlwaysOn(ns.Annotations) {
+		return r.keepNamespaceOn(ctx, &schedule, period, now)
+	}
 
 	// Namespace-scoped: only manage the schedule's own namespace
 	namespaces := []string{schedule.Namespace}
@@ -193,6 +205,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		// While scale-up is deferred no workloads were visited, so the stats from the
 		// downscale still describe reality: everything is down and waiting.
 		schedule.Status.WorkloadStats = stats
+		schedule.Status.SkippedWorkloads = skippedStatus(nil, scaleResult.skipped)
 	}
 	schedule.Status.ObservedGeneration = schedule.Generation
 	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
@@ -213,7 +226,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
 		Status:             metav1.ConditionTrue,
-		Reason:             "ReconcileSucceeded",
+		Reason:             constants.ConditionReasonReconcileSucceeded,
 		Message:            "Successfully reconciled namespace schedule",
 		ObservedGeneration: schedule.Generation,
 	})
@@ -258,6 +271,54 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	requeueAfter = applyTerminationRequeue(requeueAfter, termination, !scaleUp && scaleResult.totalProcessed > 0)
 
 	logger.Info("reconciliation complete", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
+	return ctrl.Result{RequeueAfter: requeueAfter}, nil
+}
+
+// keepNamespaceOn handles a schedule whose namespace carries the always-on annotation.
+// It restores everything the schedule scaled down before the annotation was added, and
+// scales nothing until the annotation is removed. The schedule still reports its period
+// and next transitions, so it can pick up again at once.
+func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule,
+	period *PeriodResult,
+	now time.Time,
+) (ctrl.Result, error) {
+	logger := log.FromContext(ctx)
+	scaleUp := period.State == "Up"
+
+	if errs := restoreManagedWorkloads(ctx, r.Client, r.Recorder, &schedule.Spec.LightsOutScheduleCore, schedule.Name, "namespace schedule", []string{schedule.Namespace}, now); len(errs) > 0 {
+		logger.Error(nil, "failed to restore some workloads in always-on namespace, will retry", "errors", errs)
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+
+	schedule.Status.State = lightsoutv1alpha1.ScheduleState(period.State)
+	schedule.Status.WorkloadStats = lightsoutv1alpha1.WorkloadStats{}
+	schedule.Status.ObservedGeneration = schedule.Generation
+	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
+	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
+	schedule.Status.StuckTerminatingPods = 0
+	schedule.Status.ScalingProgress = nil
+	schedule.Status.WaveProgress = nil
+	schedule.Status.SkippedWorkloads = skippedStatus([]string{schedule.Namespace}, nil)
+	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
+		Type:               constants.ConditionTypeReady,
+		Status:             metav1.ConditionTrue,
+		Reason:             constants.ConditionReasonReconcileSucceeded,
+		Message:            "Namespace is always-on, nothing is scaled",
+		ObservedGeneration: schedule.Generation,
+	})
+	if err := r.Status().Update(ctx, schedule); err != nil {
+		logger.Error(err, "failed to update status")
+		return ctrl.Result{}, err
+	}
+
+	if !scaleUp {
+		recordAlwaysOnNamespaceEvents(r.Recorder, schedule, []string{schedule.Namespace})
+	}
+
+	requeueAfter := calculateRequeueAfter(period, scaleUp, &scaleWorkloadsResult{}, nil, false, now)
+	logger.Info("namespace is always-on, nothing scaled", "requeueAfter", requeueAfter)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
 }
 

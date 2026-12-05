@@ -141,6 +141,19 @@ spec:
       critical: "true"
 ```
 
+To keep a workload running without a change to the schedule, set the `always-on` annotation on it. This works on a Deployment, StatefulSet, CronJob or Namespace:
+
+```yaml
+metadata:
+  annotations:
+    lightsout.techsupport.mk/always-on: "true"
+```
+
+* A workload with the annotation stays up. If the schedule scaled it down before, the next reconcile restores it.
+* A namespace with the annotation is skipped completely, the same as `excludeNamespaces`. This includes its custom resources and GitOps resources.
+* A workload cannot opt back in to a schedule when its namespace has the annotation.
+* `status.skippedWorkloads` lists each skipped workload and namespace. Each downscale also emits an `AlwaysOn` event.
+
 ### Operator-managed workloads
 
 LightsOut skips workloads that carry a controller owner reference, such as a StatefulSet built by a database operator. The owning controller reconciles the replica count straight back, so scaling one to zero starts a fight LightsOut loses. Worse, its own annotation then makes the next reconcile treat the workload as already scaled down.

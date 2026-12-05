@@ -18,10 +18,12 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -50,6 +52,9 @@ type Workload struct {
 	Deployment  *appsv1.Deployment
 	StatefulSet *appsv1.StatefulSet
 	CronJob     *batchv1.CronJob
+	// AlwaysOn is true when the workload carries the always-on annotation. The
+	// schedule never scales it down, and restores it if it scaled it down before.
+	AlwaysOn bool
 }
 
 // WorkloadFromDeployment creates a Workload from a Deployment
@@ -59,6 +64,7 @@ func WorkloadFromDeployment(d *appsv1.Deployment) Workload {
 		Name:       d.Name,
 		Namespace:  d.Namespace,
 		Deployment: d,
+		AlwaysOn:   isAlwaysOn(d.Annotations),
 	}
 }
 
@@ -69,6 +75,7 @@ func WorkloadFromStatefulSet(s *appsv1.StatefulSet) Workload {
 		Name:        s.Name,
 		Namespace:   s.Namespace,
 		StatefulSet: s,
+		AlwaysOn:    isAlwaysOn(s.Annotations),
 	}
 }
 
@@ -79,6 +86,7 @@ func WorkloadFromCronJob(c *batchv1.CronJob) Workload {
 		Name:      c.Name,
 		Namespace: c.Namespace,
 		CronJob:   c,
+		AlwaysOn:  isAlwaysOn(c.Annotations),
 	}
 }
 
@@ -98,6 +106,8 @@ type scaleWorkloadsResult struct {
 	// waveProgress is how far wave-ordered scaling got, for the caller to persist in
 	// status. Nil when sync waves are off or no wave boundary was reached.
 	waveProgress *lightsoutv1alpha1.WaveProgress
+	// skipped lists the always-on workloads the pass left running, for status.
+	skipped []lightsoutv1alpha1.SkippedWorkload
 }
 
 // stoppedEarly reports whether the pass returned before visiting every workload. Either
@@ -392,6 +402,10 @@ func scaleWorkloads(
 		return nil, err
 	}
 
+	// Always-on workloads leave the pass here. They take no budget, no wave slot and
+	// no place in the managed counts.
+	workloads, alwaysOn := splitAlwaysOn(workloads)
+
 	// Pre-fetch the HPA lists once per namespace. Every ScaleDeployment and
 	// ScaleStatefulSet call in the loop below then reuses one in-memory snapshot,
 	// rather than issuing a List per workload. That is O(1) API calls per
@@ -406,6 +420,8 @@ func scaleWorkloads(
 			hpaLists[ns] = list
 		}
 	}
+
+	skipped := keepAlwaysOn(ctx, c, alwaysOn, cfg, hpaLists, recorder)
 
 	// Determine budget: unlimited (-1) if no rate limit, otherwise batchSize
 	budget := -1
@@ -458,6 +474,7 @@ func scaleWorkloads(
 				totalProcessed: totalProcessed,
 				totalFailed:    totalFailed,
 				totalSkipped:   totalSkipped,
+				skipped:        skipped,
 			}, ctx.Err()
 		default:
 		}
@@ -481,6 +498,7 @@ func scaleWorkloads(
 						totalSkipped:    totalSkipped,
 						totalWorkloads:  len(workloads),
 						waveGateReached: true,
+						skipped:         skipped,
 						waveProgress:    waveProgress,
 					}, nil
 				}
@@ -489,17 +507,7 @@ func scaleWorkloads(
 			}
 		}
 
-		var scaleResult *ScaleResult
-		var scaleErr error
-
-		switch w.Type {
-		case WorkloadTypeDeployment:
-			scaleResult, scaleErr = ScaleDeployment(ctx, c, w.Deployment, cfg.ScheduleName, cfg.ScaleUp, hpaLists[w.Namespace])
-		case WorkloadTypeStatefulSet:
-			scaleResult, scaleErr = ScaleStatefulSet(ctx, c, w.StatefulSet, cfg.ScheduleName, cfg.ScaleUp, hpaLists[w.Namespace])
-		case WorkloadTypeCronJob:
-			scaleResult, scaleErr = ScaleCronJob(ctx, c, w.CronJob, cfg.ScheduleName, cfg.ScaleUp)
-		}
+		scaleResult, scaleErr := scaleWorkload(ctx, c, w, cfg.ScheduleName, cfg.ScaleUp, hpaLists[w.Namespace])
 
 		if scaleErr != nil {
 			logger.Error(scaleErr, "failed to scale workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
@@ -554,6 +562,7 @@ func scaleWorkloads(
 						totalSkipped:      totalSkipped,
 						totalWorkloads:    len(workloads),
 						batchLimitReached: true,
+						skipped:           skipped,
 						waveProgress:      waveProgress,
 					}, nil
 				}
@@ -576,5 +585,83 @@ func scaleWorkloads(
 		totalFailed:    totalFailed,
 		totalSkipped:   totalSkipped,
 		waveProgress:   waveProgress,
+		skipped:        skipped,
 	}, nil
+}
+
+// scaleWorkload scales one workload in the given direction, whatever its kind.
+func scaleWorkload(ctx context.Context, c client.Client, w Workload, scheduleName string, scaleUp bool, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
+	switch w.Type {
+	case WorkloadTypeDeployment:
+		return ScaleDeployment(ctx, c, w.Deployment, scheduleName, scaleUp, hpaList)
+	case WorkloadTypeStatefulSet:
+		return ScaleStatefulSet(ctx, c, w.StatefulSet, scheduleName, scaleUp, hpaList)
+	case WorkloadTypeCronJob:
+		return ScaleCronJob(ctx, c, w.CronJob, scheduleName, scaleUp)
+	}
+	return nil, fmt.Errorf("unknown workload type %q", w.Type)
+}
+
+// splitAlwaysOn separates the always-on workloads from the ones the schedule scales.
+func splitAlwaysOn(all []Workload) (scheduled, alwaysOn []Workload) {
+	for _, w := range all {
+		if w.AlwaysOn {
+			alwaysOn = append(alwaysOn, w)
+		} else {
+			scheduled = append(scheduled, w)
+		}
+	}
+	return scheduled, alwaysOn
+}
+
+// keepAlwaysOn holds always-on workloads up and returns them for status.
+//
+// A workload this schedule scaled down before the annotation was added is restored
+// now, in either direction. Without this it would stay down for good, because the
+// scaling loop no longer visits it. Every other always-on workload is left alone, and
+// on a downscale pass gets an AlwaysOn event, so its owners can see why it kept
+// running. A failed restore is logged and retried on the next reconcile.
+func keepAlwaysOn(
+	ctx context.Context,
+	c client.Client,
+	workloads []Workload,
+	cfg scaleWorkloadsConfig,
+	hpaLists map[string]*unstructured.UnstructuredList,
+	recorder events.EventRecorder,
+) []lightsoutv1alpha1.SkippedWorkload {
+	logger := log.FromContext(ctx)
+	skipped := make([]lightsoutv1alpha1.SkippedWorkload, 0, len(workloads))
+
+	for _, w := range workloads {
+		skipped = append(skipped, lightsoutv1alpha1.SkippedWorkload{
+			Kind: string(w.Type), Namespace: w.Namespace, Name: w.Name, Reason: skipReasonAlwaysOn,
+		})
+
+		if isScaledDownByLightsOut(w) {
+			result, err := scaleWorkload(ctx, c, w, cfg.ScheduleName, true, hpaLists[w.Namespace])
+			if err != nil {
+				logger.Error(err, "failed to restore always-on workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
+				continue
+			}
+			recordWorkloadEvent(recorder, w, cfg.ScheduleName, cfg.ScheduleKind, true, result)
+			continue
+		}
+
+		if cfg.ScaleUp || recorder == nil {
+			continue
+		}
+		var obj runtime.Object
+		switch w.Type {
+		case WorkloadTypeDeployment:
+			obj = w.Deployment
+		case WorkloadTypeStatefulSet:
+			obj = w.StatefulSet
+		case WorkloadTypeCronJob:
+			obj = w.CronJob
+		}
+		recorder.Eventf(obj, nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, "Skip",
+			"Left running by LightsOut %s %q: the %s annotation is set", cfg.ScheduleKind, cfg.ScheduleName, constants.AlwaysOnAnnotation)
+	}
+
+	return skipped
 }

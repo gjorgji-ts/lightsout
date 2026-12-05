@@ -46,6 +46,11 @@ const (
 	// ManagedByLabel enables server-side filtering for managed workloads (indexed by k8s)
 	ManagedByLabel = LabelPrefix + "managed-by"
 
+	// AlwaysOnAnnotation, set to "true" on a Deployment, StatefulSet, CronJob or
+	// Namespace, keeps it out of every schedule. Teams set it themselves, without
+	// editing the schedule.
+	AlwaysOnAnnotation = AnnotationPrefix + "always-on"
+
 	// SuspendedByLightsOut indicates LightsOut suspended the CronJob
 	SuspendedByLightsOut = "lightsout"
 
@@ -110,6 +115,13 @@ const (
 	// wave does not settle within the wave timeout and scaling continues anyway
 	EventReasonSyncWaveTimeout = "SyncWaveTimeout"
 
+	// EventReasonAlwaysOn is the Kubernetes event reason string when a downscale leaves a
+	// workload or namespace running because it carries the always-on annotation
+	EventReasonAlwaysOn = "AlwaysOn"
+
 	// ConditionTypeReady is the status condition type reported on schedules after reconcile
 	ConditionTypeReady = "Ready"
+
+	// ConditionReasonReconcileSucceeded is the Ready condition reason after a successful reconcile
+	ConditionReasonReconcileSucceeded = "ReconcileSucceeded"
 )
