@@ -135,8 +135,8 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		return ctrl.Result{}, err
 	}
 
-	// Drop always-on namespaces before the orphan release below. Anything this schedule
-	// scaled down in one of them before the annotation was added is then restored.
+	// Drop always-on namespaces before the orphan release below. The orphan release then
+	// restores anything this schedule scaled down there before someone added the annotation.
 	targetNamespaces, alwaysOnNamespaces, err := FilterAlwaysOnNamespaces(ctx, r.Client, targetNamespaces)
 	if err != nil {
 		logger.Error(err, "failed to filter always-on namespaces")

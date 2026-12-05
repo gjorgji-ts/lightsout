@@ -123,7 +123,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	logger = logger.WithValues("state", period.State)
 	ctx = log.IntoContext(ctx, logger)
 
-	// An always-on namespace is left out whole, the same as in a cluster schedule.
+	// Skip an always-on namespace whole, the same as a cluster schedule does.
 	var ns corev1.Namespace
 	if err := r.Get(ctx, client.ObjectKey{Name: schedule.Namespace}, &ns); client.IgnoreNotFound(err) != nil {
 		logger.Error(err, "failed to get namespace")
@@ -275,8 +275,8 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 }
 
 // keepNamespaceOn handles a schedule whose namespace carries the always-on annotation.
-// It restores everything the schedule scaled down before the annotation was added, and
-// scales nothing until the annotation is removed. The schedule still reports its period
+// It restores everything the schedule scaled down before someone added the annotation.
+// It scales nothing until someone removes the annotation. The schedule still reports its period
 // and next transitions, so it can pick up again at once.
 func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
 	ctx context.Context,

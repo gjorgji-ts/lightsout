@@ -42,7 +42,7 @@ const (
 	// never claims one, so nothing waits for it either.
 	skipReasonUserParked = "already at 0 replicas"
 	// skipReasonAlwaysOn marks a workload or namespace that carries the always-on
-	// annotation. It is reported in status.skippedWorkloads.
+	// annotation. status.skippedWorkloads shows it.
 	skipReasonAlwaysOn = "always-on"
 )
 

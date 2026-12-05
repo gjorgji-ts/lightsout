@@ -616,11 +616,12 @@ func splitAlwaysOn(all []Workload) (scheduled, alwaysOn []Workload) {
 
 // keepAlwaysOn holds always-on workloads up and returns them for status.
 //
-// A workload this schedule scaled down before the annotation was added is restored
-// now, in either direction. Without this it would stay down for good, because the
-// scaling loop no longer visits it. Every other always-on workload is left alone, and
-// on a downscale pass gets an AlwaysOn event, so its owners can see why it kept
-// running. A failed restore is logged and retried on the next reconcile.
+// If this schedule scaled a workload down before someone added the annotation,
+// keepAlwaysOn restores it now, in either direction. Without this, the workload stays
+// down permanently, because the scaling loop no longer visits it. keepAlwaysOn does not
+// touch the other always-on workloads. On a downscale pass, each one gets an AlwaysOn
+// event, so its owners can see why it kept running. A failed restore goes to the log,
+// and the next reconcile tries again.
 func keepAlwaysOn(
 	ctx context.Context,
 	c client.Client,

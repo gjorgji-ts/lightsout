@@ -99,9 +99,9 @@ func isAlwaysOn(annotations map[string]string) bool {
 }
 
 // FilterAlwaysOnNamespaces splits namespaces into the ones the schedule manages and the
-// ones that carry the always-on annotation. An always-on namespace is dropped whole,
-// like spec.excludeNamespaces, so custom resources and GitOps resources in it are left
-// alone too. The Namespace list comes from the informer cache.
+// ones that carry the always-on annotation. The schedule drops an always-on namespace
+// whole, like spec.excludeNamespaces, so it also skips the custom resources and GitOps
+// resources in it. The Namespace list comes from the informer cache.
 func FilterAlwaysOnNamespaces(ctx context.Context, c client.Client, namespaces []string) (kept, alwaysOn []string, err error) {
 	var list corev1.NamespaceList
 	if err := c.List(ctx, &list); err != nil {
@@ -125,7 +125,7 @@ func FilterAlwaysOnNamespaces(ctx context.Context, c client.Client, namespaces [
 
 // skippedStatus builds status.skippedWorkloads from the always-on namespaces and the
 // workloads one scaling pass skipped. Namespaces come first, because one namespace
-// entry stands for everything in it. The result is capped at maxSkippedWorkloads.
+// entry stands for everything in it. It caps the result at maxSkippedWorkloads.
 func skippedStatus(alwaysOnNamespaces []string, workloads []lightsoutv1alpha1.SkippedWorkload) []lightsoutv1alpha1.SkippedWorkload {
 	out := make([]lightsoutv1alpha1.SkippedWorkload, 0, len(alwaysOnNamespaces)+len(workloads))
 	for _, ns := range alwaysOnNamespaces {

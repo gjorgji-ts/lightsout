@@ -150,7 +150,7 @@ metadata:
 ```
 
 * A workload with the annotation stays up. If the schedule scaled it down before, the next reconcile restores it.
-* A namespace with the annotation is skipped completely, the same as `excludeNamespaces`. This includes its custom resources and GitOps resources.
+* The schedule skips a namespace with the annotation completely, the same as `excludeNamespaces`. This includes its custom resources and GitOps resources.
 * A workload cannot opt back in to a schedule when its namespace has the annotation.
 * `status.skippedWorkloads` lists each skipped workload and namespace. Each downscale also emits an `AlwaysOn` event.
 
