@@ -31,6 +31,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 - **HPA-aware** disables HPA scale-up during the downscale so the autoscaler cannot undo it
 - **Namespace targeting** by label selector, explicit list, or exclusion
 - **Namespace-scoped schedules** so a team can set its own hours, which take precedence over a cluster-wide schedule
+- **Holds** that keep a workload or namespace up or down until a set time, with one annotation
 - **Rate-limited scaling** in batches, to avoid an API spike on large clusters
 - **Sync wave ordering** so a database comes up before the applications that query it, read from the ArgoCD annotations your manifests already carry
 - **Admission webhooks** that reject invalid schedules and warn about overlaps
@@ -149,10 +150,27 @@ metadata:
     lightsout.techsupport.mk/always-on: "true"
 ```
 
-* A workload with the annotation stays up. If the schedule scaled it down before, the next reconcile restores it.
+* A workload with the annotation stays up. If the schedule scaled it down before, the controller restores it at once.
 * The schedule skips a namespace with the annotation completely, the same as `excludeNamespaces`. This includes its custom resources and GitOps resources.
 * A workload cannot opt back in to a schedule when its namespace has the annotation.
 * `status.skippedWorkloads` lists each skipped workload and namespace. Each downscale also emits an `AlwaysOn` event.
+
+### Holding a target up or down
+
+To keep a workload or namespace up past the downscale, set `lights-on-until` to an RFC3339 time. To keep it down past the upscale, use `lights-off-until`:
+
+```yaml
+metadata:
+  annotations:
+    lightsout.techsupport.mk/lights-on-until: "2026-11-24T23:00:00+01:00"
+```
+
+* The controller acts at once. A held namespace goes through the normal order: custom resources and sync waves first, then the ArgoCD and FluxCD warm-up.
+* When the time passes, the target follows the schedule again.
+* The controller ignores a time in the past, a value that does not parse, and an object with both annotations. Each case emits an `OverrideIgnored` warning event.
+* `status.overrides` lists each active hold with its end time.
+
+A workload hold wins over a namespace hold. `always-on` wins over both.
 
 ### Operator-managed workloads
 

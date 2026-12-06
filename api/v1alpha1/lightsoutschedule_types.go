@@ -123,6 +123,37 @@ type SkippedWorkload struct {
 	Reason string `json:"reason"`
 }
 
+// OverrideMode is the state a hold annotation keeps its target in.
+// +kubebuilder:validation:Enum=LightsOn;LightsOff
+type OverrideMode string
+
+const (
+	// OverrideModeLightsOn keeps the target up. The lights-on-until annotation sets it.
+	OverrideModeLightsOn OverrideMode = "LightsOn"
+	// OverrideModeLightsOff keeps the target down. The lights-off-until annotation sets it.
+	OverrideModeLightsOff OverrideMode = "LightsOff"
+)
+
+// Override is a workload or namespace that a lights-on-until or lights-off-until
+// annotation holds up or down until a set time.
+type Override struct {
+	// Kind is Deployment, StatefulSet, CronJob or Namespace.
+	Kind string `json:"kind"`
+
+	// Namespace of the workload. Empty for a Namespace entry.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+
+	// Name of the workload or namespace.
+	Name string `json:"name"`
+
+	// Mode is LightsOn or LightsOff.
+	Mode OverrideMode `json:"mode"`
+
+	// Until is the time the hold ends. After it, the target follows the schedule again.
+	Until metav1.Time `json:"until"`
+}
+
 // ArgoCDConfig configures optional ArgoCD Application CRD labeling.
 // When present, lightsout labels ArgoCD Application CRDs to signal
 // downscale state, preventing false alerts in ArgoCD UIs.
@@ -451,6 +482,12 @@ type LightsOutScheduleStatus struct {
 	// +kubebuilder:validation:MaxItems=50
 	// +optional
 	SkippedWorkloads []SkippedWorkload `json:"skippedWorkloads,omitempty"`
+
+	// Overrides lists the active lights-on-until and lights-off-until holds, with
+	// their end time. Namespaces come first. The list holds at most 50 entries.
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	Overrides []Override `json:"overrides,omitempty"`
 
 	// Conditions represent the current state of the schedule.
 	// +listType=map

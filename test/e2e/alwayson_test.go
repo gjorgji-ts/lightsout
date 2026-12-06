@@ -141,13 +141,9 @@ var _ = Describe("Always-on annotation", Ordered, func() {
 				g.Expect(getDeploymentReplicas(testNamespace, "late-app")).To(Equal("0"))
 			}, 2*time.Minute, 5*time.Second).Should(Succeed())
 
+			// The controller watches override annotations, so no spec change is needed.
 			By("adding the always-on annotation")
 			annotate("deployment", testNamespace, "late-app", alwaysOnKey+"=true")
-
-			// Nothing watches workloads, so a spec change starts the next reconcile.
-			// Etc/UTC keeps the same period as UTC.
-			By("changing the schedule spec to start a reconcile")
-			applyClusterSchedule(scheduleName, scheduleNamespace, "Etc/UTC", testNamespace)
 
 			By("waiting for late-app to be restored")
 			Eventually(func(g Gomega) {

@@ -536,6 +536,44 @@ spec:
                   the controller.
                 format: int64
                 type: integer
+              overrides:
+                description: |-
+                  Overrides lists the active lights-on-until and lights-off-until holds, with
+                  their end time. Namespaces come first. The list holds at most 50 entries.
+                items:
+                  description: |-
+                    Override is a workload or namespace that a lights-on-until or lights-off-until
+                    annotation holds up or down until a set time.
+                  properties:
+                    kind:
+                      description: Kind is Deployment, StatefulSet, CronJob or Namespace.
+                      type: string
+                    mode:
+                      description: Mode is LightsOn or LightsOff.
+                      enum:
+                      - LightsOn
+                      - LightsOff
+                      type: string
+                    name:
+                      description: Name of the workload or namespace.
+                      type: string
+                    namespace:
+                      description: Namespace of the workload. Empty for a Namespace
+                        entry.
+                      type: string
+                    until:
+                      description: Until is the time the hold ends. After it, the
+                        target follows the schedule again.
+                      format: date-time
+                      type: string
+                  required:
+                  - kind
+                  - mode
+                  - name
+                  - until
+                  type: object
+                maxItems: 50
+                type: array
               scalingProgress:
                 description: |-
                   ScalingProgress shows progress during batched scaling operations.

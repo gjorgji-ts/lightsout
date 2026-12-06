@@ -121,18 +121,10 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	logger = logger.WithValues("state", period.State)
 	ctx = log.IntoContext(ctx, logger)
 
-	targetNamespaces, err := DiscoverNamespaces(ctx, r.Client, &schedule.Spec)
+	targetNamespaces, alwaysOnNamespaces, holds, err := r.targetNamespaces(ctx, &schedule, now)
 	if err != nil {
 		r.setErrorCondition(ctx, &schedule, err)
-		return ctrl.Result{}, fmt.Errorf("discovering namespaces: %w", err)
-	}
-
-	// Drop always-on namespaces before the orphan release below. The orphan release then
-	// restores anything this schedule scaled down there before someone added the annotation.
-	targetNamespaces, alwaysOnNamespaces, err := FilterAlwaysOnNamespaces(ctx, r.Client, targetNamespaces)
-	if err != nil {
-		r.setErrorCondition(ctx, &schedule, err)
-		return ctrl.Result{}, fmt.Errorf("filtering always-on namespaces: %w", err)
+		return ctrl.Result{}, err
 	}
 
 	// Release any workloads this schedule still owns in namespaces that have dropped
@@ -142,18 +134,21 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 
 	// Filter out namespaces that have a LightsOutNamespaceSchedule -
 	// namespace-scoped schedules take precedence over this global schedule.
-	namespaces, err := FilterNamespacesWithLocalSchedules(ctx, r.Client, targetNamespaces)
+	managedNamespaces, err := FilterNamespacesWithLocalSchedules(ctx, r.Client, targetNamespaces)
 	if err != nil {
 		r.setErrorCondition(ctx, &schedule, err)
 		return ctrl.Result{}, fmt.Errorf("filtering namespaces with local schedules: %w", err)
 	}
+	scaleUp := period.State == "Up"
+
+	// A namespace held against the schedule's direction leaves the main pass. It gets
+	// its own pass below, in the direction of its hold.
+	namespaces, heldNamespaces, overrides := splitHeldNamespaces(managedNamespaces, holds, scaleUp)
 
 	logger.Info("Started reconcile",
 		"namespaces", len(namespaces),
 		"nextUpscale", period.NextUpscale,
 		"nextDownscale", period.NextDownscale)
-
-	scaleUp := period.State == "Up"
 
 	var rateLimit *lightsoutv1alpha1.RateLimitConfig
 	if scaleUp {
@@ -199,6 +194,13 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		stillWarmingUp = integrationsWarmup(ctx, r.Client, r.Recorder, integrations, now) || stillWarmingUp
 	}
 
+	held, heldWarmingUp, err := r.scaleHeldNamespaces(ctx, &schedule, heldNamespaces, !scaleUp, now)
+	if err != nil {
+		r.setErrorCondition(ctx, &schedule, err)
+		return ctrl.Result{}, err
+	}
+	overrides = append(append(overrides, scaleResult.overrides...), held.overrides...)
+
 	stats := scaleResult.stats
 
 	// Count what is still running while the schedule is down. Scaling only writes
@@ -206,13 +208,16 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	termination := r.checkTermination(ctx, &schedule, namespaces, scaleUp, now)
 
 	schedule.Status.State = lightsoutv1alpha1.ScheduleState(period.State)
-	schedule.Status.Namespaces = namespaces
+	// Held namespaces stay in status.namespaces. The watch map reads this list to find
+	// the schedule when someone changes a hold.
+	schedule.Status.Namespaces = managedNamespaces
 	if !deferWorkloadScaleUp {
 		// While scale-up is deferred no workloads were visited, so the stats from the
 		// downscale still describe reality: everything is down and waiting.
-		schedule.Status.WorkloadStats = stats
-		schedule.Status.SkippedWorkloads = skippedStatus(alwaysOnNamespaces, scaleResult.skipped)
+		schedule.Status.WorkloadStats = addWorkloadStats(stats, held.stats)
+		schedule.Status.SkippedWorkloads = skippedStatus(alwaysOnNamespaces, append(scaleResult.skipped, held.skipped...))
 	}
+	schedule.Status.Overrides = overrideStatus(overrides)
 	schedule.Status.ObservedGeneration = schedule.Generation
 	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
 	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
@@ -274,6 +279,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 
 	requeueAfter := calculateRequeueAfter(period, scaleUp, scaleResult, rateLimit, stillWarmingUp, now)
 	requeueAfter = applyTerminationRequeue(requeueAfter, termination, !scaleUp && scaleResult.totalProcessed > 0)
+	requeueAfter = heldRequeue(requeueAfter, held, heldWarmingUp, overrides, now)
 
 	logger.Info("Completed reconcile", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
@@ -307,6 +313,91 @@ func (r *LightsOutScheduleReconciler) scaleWorkloads(
 		return nil, fmt.Errorf("scaling workloads: %w", err)
 	}
 	return result, nil
+}
+
+// targetNamespaces returns the namespaces the schedule targets, the always-on ones it
+// drops from that set, and the holds on the targets.
+//
+// Always-on namespaces leave the set before the orphan release in Reconcile. The orphan
+// release then restores anything this schedule scaled down there before someone added
+// the annotation.
+func (r *LightsOutScheduleReconciler) targetNamespaces(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutSchedule,
+	now time.Time,
+) (targets, alwaysOn []string, holds map[string]hold, err error) {
+	targets, err = DiscoverNamespaces(ctx, r.Client, &schedule.Spec)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("discovering namespaces: %w", err)
+	}
+	targets, alwaysOn, err = FilterAlwaysOnNamespaces(ctx, r.Client, targets)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("filtering always-on namespaces: %w", err)
+	}
+	holds, err = namespaceHolds(ctx, r.Client, r.Recorder, schedule, targets, now)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("reading namespace holds: %w", err)
+	}
+	return targets, alwaysOn, holds, nil
+}
+
+// heldRequeue shortens requeueAfter for the held pass. A held pass that is still
+// warming up, or that stopped at a wave boundary, rechecks at WarmupCheckInterval.
+// Every hold rechecks when it ends.
+func heldRequeue(
+	requeueAfter time.Duration,
+	held *scaleWorkloadsResult,
+	heldWarmingUp bool,
+	overrides []lightsoutv1alpha1.Override,
+	now time.Time,
+) time.Duration {
+	if heldWarmingUp || held.stoppedEarly() {
+		requeueAfter = min(requeueAfter, constants.WarmupCheckInterval)
+	}
+	return requeueAtHoldEnd(requeueAfter, overrides, now)
+}
+
+// scaleHeldNamespaces runs the scaling pass for namespaces whose hold points against
+// the schedule. It follows the same order as the main pass: integrations first, then
+// workloads, then the ArgoCD and FluxCD warm-up on the way up. It reports whether the
+// pass is still warming up.
+//
+// The pass has no rate limit and does not save its wave progress. A hold covers a few
+// namespaces that a person asked for, and status has room for one wave record. Without
+// a saved record, the sync wave timeout does not apply here. A wave waits until it settles.
+func (r *LightsOutScheduleReconciler) scaleHeldNamespaces(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutSchedule,
+	namespaces []string,
+	scaleUp bool,
+	now time.Time,
+) (*scaleWorkloadsResult, bool, error) {
+	if len(namespaces) == 0 {
+		return &scaleWorkloadsResult{}, false, nil
+	}
+	integrations := integrationConfig{
+		ScheduleObj:   schedule,
+		Core:          &schedule.Spec.LightsOutScheduleCore,
+		ScheduleName:  schedule.Name,
+		ScheduleLabel: schedule.Name,
+		Namespaces:    namespaces,
+	}
+
+	if !scaleUp {
+		integrationsDown(ctx, r.Client, r.Recorder, integrations)
+	} else if integrationsUp(ctx, r.Client, r.Recorder, integrations, now) {
+		return &scaleWorkloadsResult{}, true, nil
+	}
+
+	result, err := r.scaleWorkloads(ctx, schedule, namespaces, scaleUp, nil, nil, now)
+	if err != nil {
+		return nil, false, fmt.Errorf("scaling held namespaces: %w", err)
+	}
+	warmingUp := scaleUp && result.waveGateReached
+	if warmupMayStart(scaleUp, false, result) {
+		warmingUp = integrationsWarmup(ctx, r.Client, r.Recorder, integrations, now) || warmingUp
+	}
+	return result, warmingUp, nil
 }
 
 // carriedWaveProgress returns the sync wave progress from the previous reconcile, but
@@ -642,12 +733,37 @@ func shouldProcessWorkloadType(types []lightsoutv1alpha1.WorkloadType, target li
 	return slices.Contains(types, target)
 }
 
+// schedulesForTarget maps a workload or Namespace whose override annotation changed to
+// the cluster schedules that target its namespace. status.namespaces holds the managed
+// namespaces, and status.skippedWorkloads holds the always-on ones. The schedule list
+// comes from the informer cache.
+func (r *LightsOutScheduleReconciler) schedulesForTarget(ctx context.Context, obj client.Object) []reconcile.Request {
+	ns := targetNamespace(obj)
+	var list lightsoutv1alpha1.LightsOutScheduleList
+	if err := r.List(ctx, &list); err != nil {
+		log.FromContext(ctx).Error(err, "Could not list schedules for override change", "namespace", ns)
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range list.Items {
+		status := &list.Items[i].Status
+		alwaysOn := slices.ContainsFunc(status.SkippedWorkloads, func(s lightsoutv1alpha1.SkippedWorkload) bool {
+			return s.Kind == "Namespace" && s.Name == ns
+		})
+		if alwaysOn || slices.Contains(status.Namespaces, ns) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKey{Name: list.Items[i].Name}})
+		}
+	}
+	return requests
+}
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *LightsOutScheduleReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.Recorder = mgr.GetEventRecorder("lightsout-controller")
-	return ctrl.NewControllerManagedBy(mgr).
+	b := ctrl.NewControllerManagedBy(mgr).
 		For(&lightsoutv1alpha1.LightsOutSchedule{},
-			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+			builder.WithPredicates(predicate.GenerationChangedPredicate{}))
+	return watchOverrideTargets(b, r.schedulesForTarget).
 		// Watch HPAs to populate the informer cache so c.List works during reconciliation.
 		// HPA changes do not trigger schedule reconciles (no-op handler).
 		Watches(hpaWatchObject(), handler.EnqueueRequestsFromMapFunc(
