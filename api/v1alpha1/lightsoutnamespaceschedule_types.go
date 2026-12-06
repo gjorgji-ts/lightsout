@@ -80,6 +80,13 @@ type LightsOutNamespaceScheduleStatus struct {
 	// +optional
 	SkippedWorkloads []SkippedWorkload `json:"skippedWorkloads,omitempty"`
 
+	// Overrides lists the active lights-on-until and lights-off-until holds, with
+	// their end time. A hold on the namespace comes first. The list holds at most
+	// 50 entries.
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	Overrides []Override `json:"overrides,omitempty"`
+
 	// Conditions represent the current state of the schedule.
 	// +listType=map
 	// +listMapKey=type

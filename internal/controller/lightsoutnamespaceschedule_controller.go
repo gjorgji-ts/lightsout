@@ -135,12 +135,19 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		"nextUpscale", period.NextUpscale,
 		"nextDownscale", period.NextDownscale)
 
-	scaleUp := period.State == "Up"
+	periodUp := period.State == "Up"
+	scaleUp, flipped, overrides := namespaceHoldDirection(r.Recorder, &schedule, &ns, periodUp, now)
 
+	// A hold against the schedule scales with no rate limit and no carried wave
+	// progress, the same as a held namespace under a cluster schedule.
 	var rateLimit *lightsoutv1alpha1.RateLimitConfig
-	if scaleUp {
+	waveProgress := r.carriedWaveProgress(&schedule, period)
+	switch {
+	case flipped:
+		waveProgress = nil
+	case scaleUp:
 		rateLimit = schedule.Spec.UpscaleRateLimit
-	} else {
+	default:
 		rateLimit = schedule.Spec.DownscaleRateLimit
 	}
 
@@ -168,7 +175,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	if deferWorkloadScaleUp {
 		logger.Info("Deferred workload scale-up", "reason", "custom resources still warming up")
 	} else {
-		scaleResult, err = r.scaleWorkloads(ctx, &schedule, namespaces, scaleUp, rateLimit, r.carriedWaveProgress(&schedule, period), now)
+		scaleResult, err = r.scaleWorkloads(ctx, &schedule, namespaces, scaleUp, rateLimit, waveProgress, now)
 		if err != nil {
 			r.setErrorCondition(ctx, &schedule, err)
 			return ctrl.Result{}, fmt.Errorf("scaling workloads: %w", err)
@@ -196,6 +203,8 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		schedule.Status.WorkloadStats = stats
 		schedule.Status.SkippedWorkloads = skippedStatus(nil, scaleResult.skipped)
 	}
+	overrides = append(overrides, scaleResult.overrides...)
+	schedule.Status.Overrides = overrideStatus(overrides)
 	schedule.Status.ObservedGeneration = schedule.Generation
 	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
 	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
@@ -209,7 +218,12 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 			InProgress: true,
 		}
 	}
-	schedule.Status.WaveProgress = scaleResult.waveProgress
+	// Progress from a held pass runs in the other direction. Saved, it would mark waves
+	// as passed when the hold ends.
+	schedule.Status.WaveProgress = nil
+	if !flipped {
+		schedule.Status.WaveProgress = scaleResult.waveProgress
+	}
 
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
@@ -253,8 +267,9 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 
 	LastReconcileTime.WithLabelValues(scheduleLabel).SetToCurrentTime()
 
-	requeueAfter := calculateRequeueAfter(period, scaleUp, scaleResult, rateLimit, stillWarmingUp, now)
+	requeueAfter := calculateRequeueAfter(period, periodUp, scaleResult, rateLimit, stillWarmingUp, now)
 	requeueAfter = applyTerminationRequeue(requeueAfter, termination, !scaleUp && scaleResult.totalProcessed > 0)
+	requeueAfter = requeueAtHoldEnd(requeueAfter, overrides, now)
 
 	logger.Info("Completed reconcile", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
@@ -425,12 +440,29 @@ func (r *LightsOutNamespaceScheduleReconciler) handleDeletion(ctx context.Contex
 	return ctrl.Result{}, r.Update(ctx, schedule)
 }
 
+// schedulesForTarget maps a workload or Namespace whose override annotation changed to
+// the namespace schedules in its namespace. The schedule list comes from the informer cache.
+func (r *LightsOutNamespaceScheduleReconciler) schedulesForTarget(ctx context.Context, obj client.Object) []reconcile.Request {
+	ns := targetNamespace(obj)
+	var list lightsoutv1alpha1.LightsOutNamespaceScheduleList
+	if err := r.List(ctx, &list, client.InNamespace(ns)); err != nil {
+		log.FromContext(ctx).Error(err, "Could not list namespace schedules for override change", "namespace", ns)
+		return nil
+	}
+	requests := make([]reconcile.Request, 0, len(list.Items))
+	for i := range list.Items {
+		requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&list.Items[i])})
+	}
+	return requests
+}
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *LightsOutNamespaceScheduleReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.Recorder = mgr.GetEventRecorder("lightsout-namespace-controller")
-	return ctrl.NewControllerManagedBy(mgr).
+	b := ctrl.NewControllerManagedBy(mgr).
 		For(&lightsoutv1alpha1.LightsOutNamespaceSchedule{},
-			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+			builder.WithPredicates(predicate.GenerationChangedPredicate{}))
+	return watchOverrideTargets(b, r.schedulesForTarget).
 		// Watch HPAs to populate the informer cache so c.List works during reconciliation.
 		// HPA changes do not trigger schedule reconciles (no-op handler).
 		Watches(hpaWatchObject(), handler.EnqueueRequestsFromMapFunc(

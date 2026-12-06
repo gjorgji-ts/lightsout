@@ -27,12 +27,12 @@ The saving comes from the node layer. LightsOut never touches nodes, and it work
 You declare the schedule as a resource, and the controller keeps the cluster matching it:
 
 1. A user creates a `LightsOutSchedule` or a `LightsOutNamespaceSchedule`.
-2. The controller sees the change and reconciles.
+2. The controller sees the change and reconciles. A change to an `always-on`, `lights-on-until` or `lights-off-until` annotation also starts a reconcile.
 3. It decides whether the current time falls in the up period or the down period.
 4. It resolves the namespaces and workloads in scope.
 5. It scales them, and records the original state in annotations.
 6. It writes the current state and the next transition times to the status.
-7. It requeues itself for the next transition, or sooner if a batch is still in progress.
+7. It requeues itself for the next transition, or sooner if a batch is still in progress or a hold ends.
 
 ## Component map
 
@@ -81,16 +81,18 @@ Two reconcilers run in the same process.
 - Asks namespace discovery for the candidate namespaces
 - Drops any namespace that has the `always-on` annotation, and restores what it scaled down there before
 - Drops any namespace that holds a `LightsOutNamespaceSchedule`, because the local schedule wins
+- Moves any namespace with a hold against the current period to its own pass, which runs the same steps in the direction of the hold
 - Collects the Deployments, StatefulSets and CronJobs in what remains
 - Drops workloads that match `excludeLabels`
 - Keeps workloads that have the `always-on` annotation running, and records them in `status.skippedWorkloads`
+- Scales workloads with a `lights-on-until` or `lights-off-until` hold in the direction of the hold, and records them in `status.overrides`
 - Drops workloads owned by another controller, unless `includeOwnedWorkloads` is set
 - Runs the optional custom resource, ArgoCD and FluxCD steps, in the order each section below describes
 - Hands the workloads to the scaler, with rate limiting when configured
 - Writes the status and conditions
-- Requeues for the next transition, or sooner when a batch limit stopped it early
+- Requeues for the next transition, or sooner when a batch limit stopped it early or a hold ends
 
-`LightsOutNamespaceScheduleReconciler` (`internal/controller/lightsoutnamespaceschedule_controller.go`) is namespace-scoped. It follows the same flow against exactly one namespace, the one its resource lives in, so it needs no discovery step.
+`LightsOutNamespaceScheduleReconciler` (`internal/controller/lightsoutnamespaceschedule_controller.go`) is namespace-scoped. It follows the same flow against exactly one namespace, the one its resource lives in, so it needs no discovery step. A hold on that namespace changes the direction of the whole pass.
 
 Both types carry a `lightsout.techsupport.mk/cleanup` finalizer. Deleting a schedule restores everything it manages before the resource goes away.
 
@@ -223,6 +225,14 @@ The original replica count and the ownership metadata live on the workload as an
 ### Finalizer for cleanup
 
 The finalizer makes a delete restore the managed workloads first. Without it, deleting a schedule during a downscale would leave those workloads at zero for good.
+
+### Watches on override annotations
+
+Both reconcilers watch Deployments, StatefulSets, CronJobs and Namespaces, so a hold or an `always-on` annotation takes effect at once. The watches cost little:
+
+- They use the typed objects, so they share the informers the scaler already reads. They add no cache memory.
+- A predicate passes an event only when an override annotation changes. A rollout changes other annotations and starts no reconcile.
+- The map reads `status.namespaces` from the cache, so only the schedules that target the namespace reconcile.
 
 ### Idempotent scaling
 

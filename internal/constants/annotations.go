@@ -50,6 +50,16 @@ const (
 	// editing the schedule.
 	AlwaysOnAnnotation = AnnotationPrefix + "always-on"
 
+	// LightsOnUntilAnnotation, set to an RFC3339 time on a Deployment, StatefulSet,
+	// CronJob or Namespace, keeps it up until that time. If the target is down, the
+	// schedule wakes it at once.
+	LightsOnUntilAnnotation = AnnotationPrefix + "lights-on-until"
+
+	// LightsOffUntilAnnotation, set to an RFC3339 time on a Deployment, StatefulSet,
+	// CronJob or Namespace, keeps it down until that time. If the target is up, the
+	// schedule scales it down at once.
+	LightsOffUntilAnnotation = AnnotationPrefix + "lights-off-until"
+
 	// SuspendedByLightsOut indicates LightsOut suspended the CronJob.
 	SuspendedByLightsOut = "lightsout"
 
@@ -118,6 +128,11 @@ const (
 	// workload or namespace running because it carries the always-on annotation.
 	EventReasonAlwaysOn = "AlwaysOn"
 
+	// EventReasonOverrideIgnored is the Kubernetes event reason string when the schedule
+	// ignores a lights-on-until or lights-off-until annotation. The value has expired,
+	// does not parse, or both annotations are set.
+	EventReasonOverrideIgnored = "OverrideIgnored"
+
 	// ConditionTypeReady is the status condition type reported on schedules after reconcile.
 	ConditionTypeReady = "Ready"
 
@@ -132,6 +147,10 @@ const (
 
 	// EventActionSkip is the Kubernetes event action string when a downscale leaves something running.
 	EventActionSkip = "Skip"
+
+	// EventActionOverride is the Kubernetes event action string for lights-on-until and
+	// lights-off-until holds.
+	EventActionOverride = "Override"
 
 	// EventReasonCleanupComplete is the Kubernetes event reason string when the deletion
 	// cleanup restored every managed workload.

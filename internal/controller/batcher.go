@@ -108,6 +108,9 @@ type scaleWorkloadsResult struct {
 	waveProgress *lightsoutv1alpha1.WaveProgress
 	// skipped lists the always-on workloads the pass left running, for status.
 	skipped []lightsoutv1alpha1.SkippedWorkload
+	// overrides lists the workloads a lights-on-until or lights-off-until hold kept in
+	// its direction, for status.
+	overrides []lightsoutv1alpha1.Override
 }
 
 // stoppedEarly reports whether the pass returned before visiting every workload. Either
@@ -177,6 +180,18 @@ func countManagedWorkloads(workloads []Workload) lightsoutv1alpha1.WorkloadStats
 	}
 
 	return stats
+}
+
+// addWorkloadStats returns the sum of two sets of workload counts.
+func addWorkloadStats(a, b lightsoutv1alpha1.WorkloadStats) lightsoutv1alpha1.WorkloadStats {
+	return lightsoutv1alpha1.WorkloadStats{
+		DeploymentsManaged:  a.DeploymentsManaged + b.DeploymentsManaged,
+		DeploymentsScaled:   a.DeploymentsScaled + b.DeploymentsScaled,
+		StatefulSetsManaged: a.StatefulSetsManaged + b.StatefulSetsManaged,
+		StatefulSetsScaled:  a.StatefulSetsScaled + b.StatefulSetsScaled,
+		CronJobsManaged:     a.CronJobsManaged + b.CronJobsManaged,
+		CronJobsSuspended:   a.CronJobsSuspended + b.CronJobsSuspended,
+	}
 }
 
 // isScaledDownByLightsOut reports whether the workload currently sits in the
@@ -402,9 +417,15 @@ func scaleWorkloads(
 		return nil, err
 	}
 
-	// Always-on workloads leave the pass here. They take no budget, no wave slot and
-	// no place in the managed counts.
+	now := cfg.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	// Always-on and held workloads leave the pass here. They take no budget, no wave
+	// slot and no place in the managed counts. Always-on goes first, so it wins over a hold.
 	workloads, alwaysOn := splitAlwaysOn(workloads)
+	workloads, held := splitHeld(workloads, now, recorder)
 
 	// Pre-fetch the HPA lists once per namespace. Every ScaleDeployment and
 	// ScaleStatefulSet call in the loop below then reuses one in-memory snapshot,
@@ -422,6 +443,7 @@ func scaleWorkloads(
 	}
 
 	skipped := keepAlwaysOn(ctx, c, alwaysOn, cfg, hpaLists, recorder)
+	overrides := applyWorkloadHolds(ctx, c, held, cfg, hpaLists, recorder)
 
 	// Determine budget: unlimited (-1) if no rate limit, otherwise batchSize
 	budget := -1
@@ -437,10 +459,6 @@ func scaleWorkloads(
 	// Sync wave state. gateWave is the wave currently being processed, and gateMembers
 	// are the workloads of it the next boundary waits for.
 	wavesEnabled, waveTimeout := syncWaveSettings(core)
-	waveNow := cfg.Now
-	if waveNow.IsZero() {
-		waveNow = time.Now()
-	}
 	var waveProgress *lightsoutv1alpha1.WaveProgress
 	gateWave := 0
 	var gateMembers []Workload
@@ -475,6 +493,7 @@ func scaleWorkloads(
 				totalFailed:    totalFailed,
 				totalSkipped:   totalSkipped,
 				skipped:        skipped,
+				overrides:      overrides,
 			}, ctx.Err()
 		default:
 		}
@@ -485,7 +504,7 @@ func scaleWorkloads(
 			if wave := syncWave(w); wave != gateWave {
 				var hold bool
 				waveProgress, hold = waveGate(ctx, recorder, cfg.ScheduleObj, waveProgress,
-					gateWave, gateMembers, cfg.ScaleUp, waveTimeout, waveNow)
+					gateWave, gateMembers, cfg.ScaleUp, waveTimeout, now)
 				if hold {
 					ScalingDurationSeconds.WithLabelValues(cfg.ScheduleLabel, direction).Observe(time.Since(startTime).Seconds())
 					if totalProcessed > 0 {
@@ -499,6 +518,7 @@ func scaleWorkloads(
 						totalWorkloads:  len(workloads),
 						waveGateReached: true,
 						skipped:         skipped,
+						overrides:       overrides,
 						waveProgress:    waveProgress,
 					}, nil
 				}
@@ -563,6 +583,7 @@ func scaleWorkloads(
 						totalWorkloads:    len(workloads),
 						batchLimitReached: true,
 						skipped:           skipped,
+						overrides:         overrides,
 						waveProgress:      waveProgress,
 					}, nil
 				}
@@ -586,6 +607,7 @@ func scaleWorkloads(
 		totalSkipped:   totalSkipped,
 		waveProgress:   waveProgress,
 		skipped:        skipped,
+		overrides:      overrides,
 	}, nil
 }
 
@@ -651,16 +673,7 @@ func keepAlwaysOn(
 		if cfg.ScaleUp || recorder == nil {
 			continue
 		}
-		var obj runtime.Object
-		switch w.Type {
-		case WorkloadTypeDeployment:
-			obj = w.Deployment
-		case WorkloadTypeStatefulSet:
-			obj = w.StatefulSet
-		case WorkloadTypeCronJob:
-			obj = w.CronJob
-		}
-		recorder.Eventf(obj, nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, "Skip",
+		recorder.Eventf(workloadObject(w), nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, "Skip",
 			"Left running by LightsOut %s %q: the %s annotation is set", cfg.ScheduleKind, cfg.ScheduleName, constants.AlwaysOnAnnotation)
 	}
 
