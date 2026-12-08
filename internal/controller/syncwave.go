@@ -107,8 +107,10 @@ func sortWorkloadsByWave(workloads []Workload, scaleUp bool) {
 	})
 }
 
-// workloadSettled reports whether a workload has reached the state this direction asks
-// of it: every replica ready on upscale, every pod gone on downscale.
+// workloadSettled reports whether a workload is in the state this direction asks of it.
+// On upscale, every replica is ready. On downscale, no pods run above the night-light
+// count. The downscale check uses <=, because an HPA may scale a night-light workload
+// below that count.
 //
 // The generation check does more work than the counts. A workload patched moments ago
 // still carries the status of the replica count it had before. Without the check, a
@@ -125,7 +127,7 @@ func workloadSettled(w Workload, scaleUp bool) bool {
 			return false
 		}
 		if !scaleUp {
-			return d.Status.Replicas == 0
+			return d.Status.Replicas <= ptr.Deref(d.Spec.Replicas, 1)
 		}
 		return d.Status.ReadyReplicas >= ptr.Deref(d.Spec.Replicas, 1)
 	case WorkloadTypeStatefulSet:
@@ -134,7 +136,7 @@ func workloadSettled(w Workload, scaleUp bool) bool {
 			return false
 		}
 		if !scaleUp {
-			return s.Status.Replicas == 0
+			return s.Status.Replicas <= ptr.Deref(s.Spec.Replicas, 1)
 		}
 		return s.Status.ReadyReplicas >= ptr.Deref(s.Spec.Replicas, 1)
 	}
@@ -143,9 +145,10 @@ func workloadSettled(w Workload, scaleUp bool) bool {
 
 // waveGates reports whether the wave gate should wait for this workload.
 //
-// A workload another schedule owns, or one a user parked at zero, never reaches the
-// state this pass asked for. The pass asked nothing of it. Waiting on those would stall
-// every later wave until the timeout, on every single transition.
+// Some workloads never reach the state this pass asked for. Another schedule owns one,
+// a user parked one at zero, and one is already at or below the night-light count. The
+// pass asked nothing of them. Waiting on those would stall every later wave until the timeout,
+// on every single transition.
 func waveGates(w Workload, result *ScaleResult) bool {
 	if w.Type == WorkloadTypeCronJob {
 		return false
@@ -154,7 +157,7 @@ func waveGates(w Workload, result *ScaleResult) bool {
 		return true
 	}
 	switch result.SkipReason {
-	case skipReasonDifferentSchedule, skipReasonNotManaged, skipReasonUserParked:
+	case skipReasonDifferentSchedule, skipReasonNotManaged, skipReasonUserParked, skipReasonAtNightLight:
 		return false
 	}
 	// Everything left is ours and already in the target state. One example is a

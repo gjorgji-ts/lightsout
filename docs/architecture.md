@@ -89,6 +89,7 @@ Two reconcilers run in the same process.
 - Drops workloads owned by another controller, unless `includeOwnedWorkloads` is set
 - Runs the optional custom resource, ArgoCD and FluxCD steps, in the order each section below describes
 - Hands the workloads to the scaler, with rate limiting when configured
+- Leaves the `nightLight` count, or the `night-light` annotation value, on each Deployment and StatefulSet it scales down
 - Writes the status and conditions
 - Requeues for the next transition, or sooner when a batch limit stopped it early or a hold ends
 

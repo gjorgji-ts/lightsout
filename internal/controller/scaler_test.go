@@ -112,7 +112,7 @@ func TestScaleDeployment_Downscale(t *testing.T) {
 				WithObjects(tt.deployment).
 				Build()
 
-			result, err := ScaleDeployment(context.Background(), fakeClient, tt.deployment, tt.scheduleName, false, nil)
+			result, err := ScaleDeployment(context.Background(), fakeClient, tt.deployment, tt.scheduleName, false, 0, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -224,7 +224,7 @@ func TestScaleStatefulSet_Downscale(t *testing.T) {
 				WithObjects(tt.statefulset).
 				Build()
 
-			result, err := ScaleStatefulSet(context.Background(), fakeClient, tt.statefulset, tt.scheduleName, false, nil)
+			result, err := ScaleStatefulSet(context.Background(), fakeClient, tt.statefulset, tt.scheduleName, false, 0, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -345,7 +345,7 @@ func TestScaleStatefulSet_Upscale(t *testing.T) {
 				WithObjects(tt.statefulset).
 				Build()
 
-			result, err := ScaleStatefulSet(context.Background(), fakeClient, tt.statefulset, tt.scheduleName, true, nil)
+			result, err := ScaleStatefulSet(context.Background(), fakeClient, tt.statefulset, tt.scheduleName, true, 0, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -463,7 +463,7 @@ func TestScaleDeployment_Upscale(t *testing.T) {
 				WithObjects(tt.deployment).
 				Build()
 
-			result, err := ScaleDeployment(context.Background(), fakeClient, tt.deployment, tt.scheduleName, true, nil)
+			result, err := ScaleDeployment(context.Background(), fakeClient, tt.deployment, tt.scheduleName, true, 0, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -698,7 +698,7 @@ func TestScaleDeploymentDown_WithHPA(t *testing.T) {
 	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(deploy).WithRuntimeObjects(hpa).Build()
 
 	hpaList := mustListHPAs(t, fakeClient)
-	result, err := ScaleDeployment(context.Background(), fakeClient, deploy, "my-schedule", false, hpaList)
+	result, err := ScaleDeployment(context.Background(), fakeClient, deploy, "my-schedule", false, 0, hpaList)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -755,7 +755,7 @@ func TestScaleDeploymentUp_WithHPA(t *testing.T) {
 	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(deploy).WithRuntimeObjects(hpa).Build()
 
 	hpaList := mustListHPAs(t, fakeClient)
-	result, err := ScaleDeployment(context.Background(), fakeClient, deploy, "my-schedule", true, hpaList)
+	result, err := ScaleDeployment(context.Background(), fakeClient, deploy, "my-schedule", true, 0, hpaList)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -798,7 +798,7 @@ func TestScaleStatefulSetDown_WithHPA(t *testing.T) {
 	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(sts).WithRuntimeObjects(hpa).Build()
 
 	hpaList := mustListHPAs(t, fakeClient)
-	result, err := ScaleStatefulSet(context.Background(), fakeClient, sts, "my-schedule", false, hpaList)
+	result, err := ScaleStatefulSet(context.Background(), fakeClient, sts, "my-schedule", false, 0, hpaList)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -846,7 +846,7 @@ func TestScaleStatefulSetUp_WithHPA(t *testing.T) {
 	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(sts).WithRuntimeObjects(hpa).Build()
 
 	hpaList := mustListHPAs(t, fakeClient)
-	result, err := ScaleStatefulSet(context.Background(), fakeClient, sts, "my-schedule", true, hpaList)
+	result, err := ScaleStatefulSet(context.Background(), fakeClient, sts, "my-schedule", true, 0, hpaList)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -892,7 +892,7 @@ func TestScaleDeploymentUp_HPACrashWindowRecovery(t *testing.T) {
 	// ScaleDeployment with scaleUp=true - no original-replicas annotation, so workload is
 	// skipped, but the HPA recovery path should still restore the selectPolicy.
 	hpaList := mustListHPAs(t, fakeClient)
-	result, err := ScaleDeployment(context.Background(), fakeClient, deploy, "my-schedule", true, hpaList)
+	result, err := ScaleDeployment(context.Background(), fakeClient, deploy, "my-schedule", true, 0, hpaList)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -947,7 +947,7 @@ func TestScaleDeployment_StaleCopyStillScales(t *testing.T) {
 		t.Fatalf("operator update: %v", err)
 	}
 
-	if _, err := ScaleDeployment(ctx, fakeClient, stale, "dev-schedule", false, nil); err != nil {
+	if _, err := ScaleDeployment(ctx, fakeClient, stale, "dev-schedule", false, 0, nil); err != nil {
 		t.Fatalf("downscale with a stale copy must not conflict, got: %v", err)
 	}
 
@@ -1015,7 +1015,7 @@ func TestScaleDeploymentUp_StaleCopyClearsMetadata(t *testing.T) {
 	}
 	bumpResourceVersion(t, fakeClient, fresh)
 
-	if _, err := ScaleDeployment(ctx, fakeClient, stale, "dev-schedule", true, nil); err != nil {
+	if _, err := ScaleDeployment(ctx, fakeClient, stale, "dev-schedule", true, 0, nil); err != nil {
 		t.Fatalf("upscale with a stale copy must not conflict, got: %v", err)
 	}
 

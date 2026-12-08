@@ -532,7 +532,7 @@ func restoreManagedWorkloads(ctx context.Context, c client.Client, recorder even
 			restoreErrors = append(restoreErrors, fmt.Sprintf("list deployments in %s: %v", ns, err))
 		} else {
 			for i := range deployments {
-				result, err := ScaleDeployment(ctx, c, &deployments[i], scheduleName, true, hpaList)
+				result, err := ScaleDeployment(ctx, c, &deployments[i], scheduleName, true, 0, hpaList)
 				if err != nil {
 					restoreErrors = append(restoreErrors, fmt.Sprintf("deployment %s/%s: %v", ns, deployments[i].Name, err))
 				} else {
@@ -546,7 +546,7 @@ func restoreManagedWorkloads(ctx context.Context, c client.Client, recorder even
 			restoreErrors = append(restoreErrors, fmt.Sprintf("list statefulsets in %s: %v", ns, err))
 		} else {
 			for i := range statefulsets {
-				result, err := ScaleStatefulSet(ctx, c, &statefulsets[i], scheduleName, true, hpaList)
+				result, err := ScaleStatefulSet(ctx, c, &statefulsets[i], scheduleName, true, 0, hpaList)
 				if err != nil {
 					restoreErrors = append(restoreErrors, fmt.Sprintf("statefulset %s/%s: %v", ns, statefulsets[i].Name, err))
 				} else {

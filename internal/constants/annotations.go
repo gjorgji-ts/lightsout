@@ -60,6 +60,10 @@ const (
 	// schedule scales it down at once.
 	LightsOffUntilAnnotation = AnnotationPrefix + "lights-off-until"
 
+	// NightLightAnnotation, set to a replica count on a Deployment or StatefulSet,
+	// overrides spec.nightLight for that workload.
+	NightLightAnnotation = AnnotationPrefix + "night-light"
+
 	// SuspendedByLightsOut indicates LightsOut suspended the CronJob.
 	SuspendedByLightsOut = "lightsout"
 

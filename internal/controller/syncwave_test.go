@@ -212,6 +212,9 @@ func TestWorkloadSettled(t *testing.T) {
 		{"down: all pods gone", deployment(3, 3, 0, 0, 0), false, true},
 		{"down: pods still terminating", deployment(3, 3, 0, 0, 2), false, false},
 		{"down: status not yet observed", deployment(3, 2, 0, 0, 0), false, false},
+		{"down: night light reached", deployment(3, 3, 1, 1, 1), false, true},
+		{"down: pods above night light", deployment(3, 3, 1, 1, 3), false, false},
+		{"down: HPA went below night light", deployment(4, 4, 2, 1, 1), false, true},
 		{
 			"statefulset up: ready",
 			WorkloadFromStatefulSet(&appsv1.StatefulSet{
@@ -347,6 +350,12 @@ func TestWaveGate(t *testing.T) {
 
 	t.Run("past means the other direction when scaling down", func(t *testing.T) {
 		prev := &lightsoutv1alpha1.WaveProgress{Wave: 1, Since: metav1.Time{Time: now}}
+		// Downscale patched spec to 0, pods still running.
+		unsettled := []Workload{WorkloadFromDeployment(&appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{Name: "api", Namespace: "ns1", Generation: 3},
+			Spec:       appsv1.DeploymentSpec{Replicas: ptr.To(int32(0))},
+			Status:     appsv1.DeploymentStatus{ObservedGeneration: 3, Replicas: 3},
+		})}
 
 		if _, hold := waveGate(context.Background(), nil, nil, prev, 2, unsettled, false, timeout, now); hold {
 			t.Error("wave 2 is already past on the way down, expected the gate to be skipped")
