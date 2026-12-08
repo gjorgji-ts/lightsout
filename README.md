@@ -31,6 +31,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 - **HPA-aware** disables HPA scale-up during the downscale so the autoscaler cannot undo it
 - **Namespace targeting** by label selector, explicit list, or exclusion
 - **Namespace-scoped schedules** so a team can set its own hours, which take precedence over a cluster-wide schedule
+- **Night light** that keeps a small replica count running overnight, instead of zero
 - **Holds** that keep a workload or namespace up or down until a set time, with one annotation
 - **Rate-limited scaling** in batches, to avoid an API spike on large clusters
 - **Sync wave ordering** so a database comes up before the applications that query it, read from the ArgoCD annotations your manifests already carry
@@ -104,6 +105,7 @@ For the internals, see [Architecture](docs/architecture.md).
 | `workloadTypes` | []string | No | Limits to `Deployment`, `StatefulSet` or `CronJob` |
 | `excludeLabels` | LabelSelector | No | Skips workloads carrying these labels |
 | `includeOwnedWorkloads` | bool | No | Scales workloads owned by another controller (default: `false`) |
+| `nightLight` | int | No | Replicas a downscale leaves on each Deployment and StatefulSet (default: `0`) |
 | `upscaleRateLimit` | RateLimitConfig | No | Batches the upscale |
 | `downscaleRateLimit` | RateLimitConfig | No | Batches the downscale |
 | `argoCD` | ArgoCDConfig | No | Enables [ArgoCD integration](docs/argocd.md) |
@@ -171,6 +173,28 @@ metadata:
 * `status.overrides` lists each active hold with its end time.
 
 A workload hold wins over a namespace hold. `always-on` wins over both.
+
+### Night light
+
+To keep a few replicas running during the downscale, set `nightLight` to that count. The `night-light` annotation overrides the value for one workload:
+
+```yaml
+# On the schedule
+spec:
+  nightLight: 1
+```
+
+```yaml
+# On one workload
+metadata:
+  annotations:
+    lightsout.techsupport.mk/night-light: "0"
+```
+
+* The upscale restores the original replica count.
+* The schedule leaves a workload that already runs `nightLight` replicas or fewer as it is.
+* If an HPA targets the workload, the count does not go below the HPA's `minReplicas`. For more information, see [HPA integration](docs/hpa.md#night-light).
+* A change to the value or the annotation applies at the next downscale. A workload that is already down keeps its count.
 
 ### Operator-managed workloads
 

@@ -443,7 +443,7 @@ func scaleWorkloads(
 	}
 
 	skipped := keepAlwaysOn(ctx, c, alwaysOn, cfg, hpaLists, recorder)
-	overrides := applyWorkloadHolds(ctx, c, held, cfg, hpaLists, recorder)
+	overrides := applyWorkloadHolds(ctx, c, held, cfg, core.NightLight, hpaLists, recorder)
 
 	// Determine budget: unlimited (-1) if no rate limit, otherwise batchSize
 	budget := -1
@@ -527,7 +527,7 @@ func scaleWorkloads(
 			}
 		}
 
-		scaleResult, scaleErr := scaleWorkload(ctx, c, w, cfg.ScheduleName, cfg.ScaleUp, hpaLists[w.Namespace])
+		scaleResult, scaleErr := scaleWorkload(ctx, c, w, cfg.ScheduleName, cfg.ScaleUp, core.NightLight, hpaLists[w.Namespace])
 
 		if scaleErr != nil {
 			logger.Error(scaleErr, "Could not scale workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
@@ -611,13 +611,14 @@ func scaleWorkloads(
 	}, nil
 }
 
-// scaleWorkload scales one workload in the given direction, whatever its kind.
-func scaleWorkload(ctx context.Context, c client.Client, w Workload, scheduleName string, scaleUp bool, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
+// scaleWorkload scales one workload in the given direction, whatever its kind. A
+// downscale leaves nightLight replicas on a Deployment or StatefulSet.
+func scaleWorkload(ctx context.Context, c client.Client, w Workload, scheduleName string, scaleUp bool, nightLight int32, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
 	switch w.Type {
 	case WorkloadTypeDeployment:
-		return ScaleDeployment(ctx, c, w.Deployment, scheduleName, scaleUp, hpaList)
+		return ScaleDeployment(ctx, c, w.Deployment, scheduleName, scaleUp, nightLight, hpaList)
 	case WorkloadTypeStatefulSet:
-		return ScaleStatefulSet(ctx, c, w.StatefulSet, scheduleName, scaleUp, hpaList)
+		return ScaleStatefulSet(ctx, c, w.StatefulSet, scheduleName, scaleUp, nightLight, hpaList)
 	case WorkloadTypeCronJob:
 		return ScaleCronJob(ctx, c, w.CronJob, scheduleName, scaleUp)
 	}
@@ -661,7 +662,7 @@ func keepAlwaysOn(
 		})
 
 		if isScaledDownByLightsOut(w) {
-			result, err := scaleWorkload(ctx, c, w, cfg.ScheduleName, true, hpaLists[w.Namespace])
+			result, err := scaleWorkload(ctx, c, w, cfg.ScheduleName, true, 0, hpaLists[w.Namespace])
 			if err != nil {
 				logger.Error(err, "Could not restore always-on workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
 				continue

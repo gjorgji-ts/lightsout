@@ -367,6 +367,16 @@ type LightsOutScheduleCore struct {
 	// +optional
 	IncludeOwnedWorkloads bool `json:"includeOwnedWorkloads,omitempty"`
 
+	// NightLight is the replica count that a downscale leaves on each Deployment
+	// and StatefulSet. The default 0 scales them to zero. A workload that already
+	// runs NightLight replicas or fewer stays as it is. The annotation
+	// lightsout.techsupport.mk/night-light overrides the value on one workload.
+	// If an HPA targets the workload, the count does not go below the HPA's
+	// minReplicas. The HPA scales a target below that floor back up.
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	NightLight int32 `json:"nightLight,omitempty"`
+
 	// UpscaleRateLimit configures rate limiting when scaling up.
 	// If not set, all workloads are scaled up at once.
 	// +optional

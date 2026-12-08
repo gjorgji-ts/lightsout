@@ -13,7 +13,7 @@ Both share `e2e_suite_test.go`. It builds the manager image, loads it into Kind,
 
 ## Core behaviour tests
 
-Scaling, namespace targeting, HPA, safety protections, always-on annotations, lights-on and lights-off holds, webhooks, schedule lifecycle, namespace schedules and sync waves. Run them with `make test-e2e`, which takes roughly 26 minutes. `Stuck Termination` accounts for 6 of those on its own, because it watches the count across a full check interval. `Sync waves` accounts for 6 more, because every wave is waited for in real time.
+Scaling, namespace targeting, HPA, safety protections, always-on annotations, lights-on and lights-off holds, night light, webhooks, schedule lifecycle, namespace schedules and sync waves. Run them with `make test-e2e`, which takes roughly 26 minutes. `Stuck Termination` accounts for 6 of those on its own, because it watches the count across a full check interval. `Sync waves` accounts for 6 more, because every wave is waited for in real time.
 
 ### How the sync wave case holds a wave
 
@@ -93,7 +93,7 @@ make test-e2e-operator OPERATOR=all      # needs a large machine
 
 With `OPERATOR=all` the cases continue after one fails, so a single broken recipe does not hide the rest. A full run takes about 34 to 38 minutes on a laptop, plus roughly a minute of suite setup.
 
-Case times vary with machine load and with what the image cache holds. `redis` finishes in about a minute. `strimzi` and the two StarRocks cases take several. A first pull of a multi-GB image takes longer still.
+Case times vary with machine load and with what the image cache holds. `redis` finishes in about a minute. `eck` and the two StarRocks cases take several. A first pull of a multi-GB image takes longer still.
 
 > [!NOTE]
 > The Kind cluster is reused between runs and is never torn down automatically. Delete it with `make cleanup-test-e2e`.
@@ -131,8 +131,8 @@ Keeping them apart is not cosmetic. An operator Deployment carries no controller
 | `redis` | Redis (OpsTree) | `redis-operator` | 1 | ~150Mi | Needs Helm. Pause-plus-scale. Ready-gated |
 | `mariadb` | MariaDB | `mariadb-operator` | 1 | ~500Mi | Needs Helm. Pause-plus-scale. Ready-gated |
 | `keycloak` | Keycloak | `keycloak-operator` | 1 | ~700Mi | Uses `dev-file`. The pod may never report Ready |
-| `strimzi` | Strimzi (Kafka) | `strimzi-system` | 1 | ~1.5Gi | The only case exercising `delete: true`. Slowest case, around 7 minutes, because the operator rebuilds the pod set from scratch. Ready-gated |
-| `eck` | ECK (Elasticsearch) | `elastic-system` | 1 | ~2Gi | mmap disabled for Kind. Pause-plus-scale. Ready-gated |
+| `strimzi` | Strimzi (Kafka) | `strimzi-system` | 1 | ~1.5Gi | The only case exercising `delete: true`. Takes about 2.5 minutes, although the operator rebuilds the pod set from scratch. Ready-gated |
+| `eck` | ECK (Elasticsearch) | `elastic-system` | 1 | ~2Gi | mmap disabled for Kind. Pause-plus-scale. Slowest case, around 7.5 minutes. About 5 of them go to waiting for the pod to report ready again after upscale. Ready-gated |
 | `starrocks` | StarRocks (shared-nothing) | `starrocks` | 2 | ~6Gi | Two multi-GB pulls, 25m window. Verifies FE behaviour at zero. The only case covering `readyWhen` |
 | `starrocks-shared` | StarRocks (shared-data) | `starrocks` | 2 + SeaweedFS | ~6Gi | Storage-compute separation. Three pulls, 25m window |
 

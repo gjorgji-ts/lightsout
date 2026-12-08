@@ -44,6 +44,9 @@ const (
 	// skipReasonAlwaysOn marks a workload or namespace that carries the always-on
 	// annotation. status.skippedWorkloads shows it.
 	skipReasonAlwaysOn = "always-on"
+	// skipReasonAtNightLight marks a workload that already runs the night-light replica
+	// count or fewer. LightsOut does not claim it.
+	skipReasonAtNightLight = "at or below night light"
 )
 
 // ScaleResult contains the result of a scaling operation.
@@ -55,22 +58,24 @@ type ScaleResult struct {
 }
 
 // ScaleDeployment scales a deployment up or down based on the period.
-// scaleUp=true means restore to original replicas, scaleUp=false means scale to 0.
+// scaleUp=true means restore to original replicas, scaleUp=false means scale to nightLight.
+// Upscale ignores nightLight.
 // hpaList is the pre-fetched HPA list for the deployment's namespace. Pass nil to skip HPA handling.
-func ScaleDeployment(ctx context.Context, c client.Client, deploy *appsv1.Deployment, scheduleName string, scaleUp bool, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
-	return scaleReplicas(ctx, c, deploy, "Deployment", deploy.Spec.Replicas, scheduleName, scaleUp, hpaList)
+func ScaleDeployment(ctx context.Context, c client.Client, deploy *appsv1.Deployment, scheduleName string, scaleUp bool, nightLight int32, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
+	return scaleReplicas(ctx, c, deploy, "Deployment", deploy.Spec.Replicas, scheduleName, scaleUp, nightLight, hpaList)
 }
 
 // ScaleStatefulSet scales a statefulset up or down based on the period.
-// scaleUp=true means restore to original replicas, scaleUp=false means scale to 0.
+// scaleUp=true means restore to original replicas, scaleUp=false means scale to nightLight.
+// Upscale ignores nightLight.
 // hpaList is the pre-fetched HPA list for the statefulset's namespace. Pass nil to skip HPA handling.
-func ScaleStatefulSet(ctx context.Context, c client.Client, sts *appsv1.StatefulSet, scheduleName string, scaleUp bool, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
-	return scaleReplicas(ctx, c, sts, "StatefulSet", sts.Spec.Replicas, scheduleName, scaleUp, hpaList)
+func ScaleStatefulSet(ctx context.Context, c client.Client, sts *appsv1.StatefulSet, scheduleName string, scaleUp bool, nightLight int32, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
+	return scaleReplicas(ctx, c, sts, "StatefulSet", sts.Spec.Replicas, scheduleName, scaleUp, nightLight, hpaList)
 }
 
 // scaleReplicas holds the scaling logic shared by Deployments and StatefulSets. The two
 // differ only in their kind, so obj is the typed object and replicas is its Spec.Replicas.
-func scaleReplicas(ctx context.Context, c client.Client, obj client.Object, kind string, replicas *int32, scheduleName string, scaleUp bool, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
+func scaleReplicas(ctx context.Context, c client.Client, obj client.Object, kind string, replicas *int32, scheduleName string, scaleUp bool, nightLight int32, hpaList *unstructured.UnstructuredList) (*ScaleResult, error) {
 	logger := log.FromContext(ctx).WithValues(strings.ToLower(kind), obj.GetName(), "namespace", obj.GetNamespace())
 
 	annotations := obj.GetAnnotations()
@@ -78,12 +83,48 @@ func scaleReplicas(ctx context.Context, c client.Client, obj client.Object, kind
 	originalReplicas := annotations[constants.OriginalReplicasAnnotation]
 
 	if scaleUp {
-		return scaleReplicasUp(ctx, c, obj, kind, scheduleName, managedBy, originalReplicas, hpaList, logger)
+		return scaleReplicasUp(ctx, c, obj, kind, replicas, scheduleName, managedBy, originalReplicas, hpaList, logger)
 	}
-	return scaleReplicasDown(ctx, c, obj, kind, replicas, scheduleName, managedBy, originalReplicas, hpaList, logger)
+	target := nightLightTarget(obj, kind, nightLight, hpaList, logger)
+	return scaleReplicasDown(ctx, c, obj, kind, replicas, target, scheduleName, managedBy, originalReplicas, hpaList, logger)
 }
 
-func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, kind string, replicas *int32, scheduleName, managedBy, originalReplicas string, hpaList *unstructured.UnstructuredList, logger logr.Logger) (*ScaleResult, error) {
+// nightLightTarget returns the replica count that a downscale leaves on obj. The
+// night-light annotation wins over the schedule's nightLight. An invalid annotation
+// falls back to nightLight. If an HPA targets obj, the count goes up to the HPA's
+// minReplicas. The HPA scales a target below that floor back up, even with scale-up
+// disabled. A target of 0 stays 0, because the HPA stops at zero replicas.
+func nightLightTarget(obj client.Object, kind string, nightLight int32, hpaList *unstructured.UnstructuredList, logger logr.Logger) int32 {
+	target := nightLight
+	if value, ok := obj.GetAnnotations()[constants.NightLightAnnotation]; ok {
+		n, err := strconv.ParseInt(value, 10, 32)
+		if err != nil || n < 0 {
+			logger.Info("Found invalid night-light annotation, used spec.nightLight", "value", value, "nightLight", nightLight)
+		} else {
+			target = int32(n)
+		}
+	}
+	if target == 0 {
+		return 0
+	}
+
+	hpa := findHPA(hpaList, kind, obj.GetName())
+	if hpa == nil {
+		return target
+	}
+	// Unset minReplicas: HPA controller default is 1.
+	minReplicas, found, _ := unstructured.NestedInt64(hpa.Object, "spec", "minReplicas")
+	if !found {
+		minReplicas = 1
+	}
+	if minReplicas > int64(target) && minReplicas <= math.MaxInt32 {
+		logger.Info("Raised night light to HPA minReplicas", "nightLight", target, "minReplicas", minReplicas)
+		target = int32(minReplicas)
+	}
+	return target
+}
+
+func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, kind string, replicas *int32, target int32, scheduleName, managedBy, originalReplicas string, hpaList *unstructured.UnstructuredList, logger logr.Logger) (*ScaleResult, error) {
 	if managedBy != "" && managedBy != scheduleName {
 		logger.Info("Skipped workload", "reason", "managed by another schedule", "managedBy", managedBy)
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
@@ -106,8 +147,12 @@ func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, 
 		logger.V(1).Info("Skipped workload", "reason", "already at 0 replicas, user-managed")
 		return &ScaleResult{Skipped: true, SkipReason: skipReasonUserParked}, nil
 	}
+	if currentReplicas <= target {
+		logger.V(1).Info("Skipped workload", "reason", skipReasonAtNightLight, "replicas", currentReplicas, "nightLight", target)
+		return &ScaleResult{Skipped: true, SkipReason: skipReasonAtNightLight}, nil
+	}
 
-	// Disable HPA scale-up before zeroing replicas to prevent HPA fight-back.
+	// Disable HPA scale-up before replica write, to prevent HPA fight-back.
 	// Non-fatal: log the error and continue so workload scaling is never blocked.
 	if hpaErr := PatchHPAForDownscale(ctx, c, hpaList, obj.GetNamespace(), kind, obj.GetName(), scheduleName); hpaErr != nil {
 		logger.Error(hpaErr, "Could not patch HPA for downscale, continued")
@@ -125,19 +170,19 @@ func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, 
 			constants.ManagedByAnnotation:        scheduleName,
 		},
 		SetLabels: map[string]string{constants.ManagedByLabel: scheduleName},
-		Spec:      map[string]any{fieldReplicas: 0},
+		Spec:      map[string]any{fieldReplicas: target},
 	}); err != nil {
 		return nil, err
 	}
 
-	logger.Info("Scaled down workload", "from", currentReplicas, "to", 0)
+	logger.Info("Scaled down workload", "from", currentReplicas, "to", target)
 	return &ScaleResult{
 		PreviousValue: strconv.Itoa(int(currentReplicas)),
-		NewValue:      "0",
+		NewValue:      strconv.Itoa(int(target)),
 	}, nil
 }
 
-func scaleReplicasUp(ctx context.Context, c client.Client, obj client.Object, kind, scheduleName, managedBy, originalReplicas string, hpaList *unstructured.UnstructuredList, logger logr.Logger) (*ScaleResult, error) {
+func scaleReplicasUp(ctx context.Context, c client.Client, obj client.Object, kind string, current *int32, scheduleName, managedBy, originalReplicas string, hpaList *unstructured.UnstructuredList, logger logr.Logger) (*ScaleResult, error) {
 	// Skip if no original-replicas annotation (not managed by us).
 	// Still attempt the HPA restore. A controller that crashed after the workload
 	// update but before RestoreHPA ran leaves the HPA with scaleUp disabled and
@@ -166,6 +211,8 @@ func scaleReplicasUp(ctx context.Context, c client.Client, obj client.Object, ki
 		return nil, fmt.Errorf("original replicas value %d overflows int32", replicas)
 	}
 	replicasInt32 := int32(replicas)
+	// Read before patch: patch writes server response back into obj.
+	from := ptr.Deref(current, 1)
 	if err := applyMergePatch(ctx, c, obj, objectPatch{
 		RemoveAnnotations: []string{constants.OriginalReplicasAnnotation, constants.ManagedByAnnotation},
 		RemoveLabels:      []string{constants.ManagedByLabel},
@@ -179,9 +226,9 @@ func scaleReplicasUp(ctx context.Context, c client.Client, obj client.Object, ki
 		logger.Error(hpaErr, "Could not restore HPA after upscale, continued")
 	}
 
-	logger.Info("Scaled up workload", "from", 0, "to", replicas)
+	logger.Info("Scaled up workload", "from", from, "to", replicas)
 	return &ScaleResult{
-		PreviousValue: "0",
+		PreviousValue: strconv.Itoa(int(from)),
 		NewValue:      strconv.FormatInt(replicas, 10),
 	}, nil
 }

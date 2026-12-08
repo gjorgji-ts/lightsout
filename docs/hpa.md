@@ -4,9 +4,12 @@ LightsOut handles HorizontalPodAutoscalers attached to Deployments and StatefulS
 
 ## The problem
 
-An HPA with `spec.minReplicas >= 1` undoes the downscale. The HPA controller sees `replicas < minReplicas` and corrects it, so the workload returns within seconds and the schedule reports success.
+At zero replicas, the HPA controller usually stops. It sets its `ScalingActive` condition to `False` with the reason `ScalingDisabled`, and does not scale the target back up. The HPA acts on a scaled-down workload in two cases:
 
-This is a conflict between two controllers, not a bug in either. The answer is to disable the HPA scale-up behaviour before the replica write, and restore it on upscale.
+- **A night-light count above zero.** The HPA stays active, and its metrics can add replicas again.
+- **Scale from zero.** With the `HPAScaleToZero` feature gate, an HPA that scaled its target to zero itself keeps its metrics running. Its `ScaledToZero` condition records this. The gate is on by default from Kubernetes 1.37.
+
+Disabled scale-up stops the metrics from adding replicas in both cases. LightsOut restores the original policy on upscale.
 
 ## How it works
 
@@ -15,9 +18,9 @@ On downscale, LightsOut:
 1. Finds the HPA that targets the workload, through `spec.scaleTargetRef`.
 2. Stores the original `spec.behavior.scaleUp.selectPolicy` in an annotation on the HPA.
 3. Sets `spec.behavior.scaleUp.selectPolicy: Disabled`.
-4. Sets the workload `spec.replicas` to `0`.
+4. Sets the workload `spec.replicas` to `0`, or to the [night-light](#night-light) count.
 
-The policy write comes first on purpose. It closes the window between the two API calls, where the HPA would otherwise see `replicas < minReplicas` and react.
+The policy write comes first on purpose. The HPA then never sees the lower replica count while scale-up is still on.
 
 On upscale, LightsOut:
 
@@ -66,7 +69,13 @@ Kubernetes does not support an HPA that targets a CronJob, because a CronJob exp
 ## Graceful degradation
 
 - **A cluster without `autoscaling/v2`.** LightsOut detects the missing API and skips HPA handling. Workload scaling continues.
-- **An HPA operation fails.** LightsOut logs the error and continues, so a failure here never blocks workload scaling. The workload still reaches zero, but the HPA can undo it until a later reconcile succeeds.
+- **An HPA operation fails.** LightsOut logs the error and continues, so a failure here never blocks workload scaling. The workload still scales down. In the two cases above, the HPA can add replicas until a later reconcile succeeds.
+
+## Night light
+
+With `nightLight` above zero, the HPA stays active during the downscale. Disabled scale-up stops the metrics from adding replicas. It does not stop the `minReplicas` floor: the HPA controller scales a target below `minReplicas` back up and ignores `spec.behavior`.
+
+LightsOut therefore raises the night-light count to the HPA's `minReplicas` when it is lower. It does not change `minReplicas`. Scale-down stays active, so the HPA may scale the workload below the night-light count at low load. It never goes below `minReplicas`.
 
 ## Limitations
 

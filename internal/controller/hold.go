@@ -124,6 +124,7 @@ func applyWorkloadHolds(
 	c client.Client,
 	held []heldWorkload,
 	cfg scaleWorkloadsConfig,
+	nightLight int32,
 	hpaLists map[string]*unstructured.UnstructuredList,
 	recorder events.EventRecorder,
 ) []lightsoutv1alpha1.Override {
@@ -134,7 +135,7 @@ func applyWorkloadHolds(
 		w := hw.Workload
 		overrides = append(overrides, hw.hold.override(string(w.Type), w.Namespace, w.Name))
 
-		result, err := scaleWorkload(ctx, c, w, cfg.ScheduleName, hw.hold.up, hpaLists[w.Namespace])
+		result, err := scaleWorkload(ctx, c, w, cfg.ScheduleName, hw.hold.up, nightLight, hpaLists[w.Namespace])
 		if err != nil {
 			logger.Error(err, "Could not scale held workload", "type", w.Type, "name", w.Name, "namespace", w.Namespace)
 			continue
