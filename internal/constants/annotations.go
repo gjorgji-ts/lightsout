@@ -146,6 +146,17 @@ const (
 	// ConditionReasonReconcileFailed is the Ready condition reason after a failed reconcile.
 	ConditionReasonReconcileFailed = "ReconcileFailed"
 
+	// ConditionReasonRehearsal is the Ready condition reason while spec.rehearsal is true.
+	// The schedule wrote its plan to status.rehearsal and changed nothing.
+	ConditionReasonRehearsal = "Rehearsal"
+
+	// EventReasonRehearsed is the Kubernetes event reason string when the rehearsal plan
+	// of a schedule changes.
+	EventReasonRehearsed = "Rehearsed"
+
+	// EventActionRehearse is the Kubernetes event action string for a rehearsal.
+	EventActionRehearse = "Rehearse"
+
 	// EventActionCleanup is the Kubernetes event action string for the deletion cleanup.
 	EventActionCleanup = "Cleanup"
 

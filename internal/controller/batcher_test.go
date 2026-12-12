@@ -172,7 +172,7 @@ func TestCollectWorkloads_SkipsOperatorOwnedWorkloads(t *testing.T) {
 
 	t.Run("skipped by default", func(t *testing.T) {
 		core := &lightsoutv1alpha1.LightsOutScheduleCore{}
-		workloads, err := collectWorkloads(context.Background(), fakeClient, []string{"ns1"}, core, "sched", false)
+		workloads, _, err := collectWorkloads(context.Background(), fakeClient, []string{"ns1"}, core, "sched", false)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -186,7 +186,7 @@ func TestCollectWorkloads_SkipsOperatorOwnedWorkloads(t *testing.T) {
 
 	t.Run("included when includeOwnedWorkloads is set", func(t *testing.T) {
 		core := &lightsoutv1alpha1.LightsOutScheduleCore{IncludeOwnedWorkloads: true}
-		workloads, err := collectWorkloads(context.Background(), fakeClient, []string{"ns1"}, core, "sched", false)
+		workloads, _, err := collectWorkloads(context.Background(), fakeClient, []string{"ns1"}, core, "sched", false)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -327,7 +327,7 @@ func TestCollectNamespaceDeployments_StaleCopyTransfersOwnership(t *testing.T) {
 	// collectNamespaceDeployments Lists internally, but the List result is already a
 	// version behind once the owning operator writes again before the transfer lands.
 	core := &lightsoutv1alpha1.LightsOutScheduleCore{}
-	workloads, err := collectNamespaceDeployments(ctx, fakeClient, "dev", core, "ns-schedule", true)
+	workloads, _, err := collectNamespaceDeployments(ctx, fakeClient, "dev", core, "ns-schedule", true)
 	if err != nil {
 		t.Fatalf("collect: %v", err)
 	}

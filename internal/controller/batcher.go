@@ -227,7 +227,8 @@ func recordScaledWorkload(stats *lightsoutv1alpha1.WorkloadStats, w Workload) {
 }
 
 // collectWorkloads gathers all workloads from the given namespaces, applying
-// workload-type and exclude-label filters from core.
+// workload-type and exclude-label filters from core. It returns the workloads that
+// another controller owns apart, for the rehearsal plan. The scaling pass ignores them.
 //
 // When transferOwnership is true, any workload already carrying a managed-by label
 // from a different schedule has its ownership re-stamped to scheduleName before being
@@ -240,45 +241,47 @@ func collectWorkloads(
 	core *lightsoutv1alpha1.LightsOutScheduleCore,
 	scheduleName string,
 	transferOwnership bool,
-) ([]Workload, error) {
-	var workloads []Workload
+) (workloads, owned []Workload, err error) {
 
 	for _, ns := range namespaces {
 		if shouldProcessWorkloadType(core.WorkloadTypes, lightsoutv1alpha1.WorkloadTypeDeployment) {
-			deploys, err := collectNamespaceDeployments(ctx, c, ns, core, scheduleName, transferOwnership)
+			deploys, nsOwned, err := collectNamespaceDeployments(ctx, c, ns, core, scheduleName, transferOwnership)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			workloads = append(workloads, deploys...)
+			owned = append(owned, nsOwned...)
 		}
 
 		if shouldProcessWorkloadType(core.WorkloadTypes, lightsoutv1alpha1.WorkloadTypeStatefulSet) {
-			stsList, err := collectNamespaceStatefulSets(ctx, c, ns, core, scheduleName, transferOwnership)
+			stsList, nsOwned, err := collectNamespaceStatefulSets(ctx, c, ns, core, scheduleName, transferOwnership)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			workloads = append(workloads, stsList...)
+			owned = append(owned, nsOwned...)
 		}
 
 		if shouldProcessWorkloadType(core.WorkloadTypes, lightsoutv1alpha1.WorkloadTypeCronJob) {
-			cjList, err := collectNamespaceCronJobs(ctx, c, ns, core, scheduleName, transferOwnership)
+			cjList, nsOwned, err := collectNamespaceCronJobs(ctx, c, ns, core, scheduleName, transferOwnership)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			workloads = append(workloads, cjList...)
+			owned = append(owned, nsOwned...)
 		}
 	}
 
-	return workloads, nil
+	return workloads, owned, nil
 }
 
-func collectNamespaceDeployments(ctx context.Context, c client.Client, ns string, core *lightsoutv1alpha1.LightsOutScheduleCore, scheduleName string, transferOwnership bool) ([]Workload, error) {
+func collectNamespaceDeployments(ctx context.Context, c client.Client, ns string, core *lightsoutv1alpha1.LightsOutScheduleCore, scheduleName string, transferOwnership bool) (workloads, owned []Workload, err error) {
 	logger := log.FromContext(ctx)
 	var list appsv1.DeploymentList
 	if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	workloads := make([]Workload, 0, len(list.Items))
+	workloads = make([]Workload, 0, len(list.Items))
 	for i := range list.Items {
 		deploy := &list.Items[i]
 		excluded, err := ShouldExcludeWorkload(deploy.Labels, core.ExcludeLabels)
@@ -291,6 +294,7 @@ func collectNamespaceDeployments(ctx context.Context, c client.Client, ns string
 		}
 		if !core.IncludeOwnedWorkloads && hasControllerOwner(deploy.OwnerReferences) {
 			logger.V(1).Info("Skipped Deployment", "reason", "controlled by another controller", "deployment", deploy.Name, "namespace", ns)
+			owned = append(owned, WorkloadFromDeployment(deploy))
 			continue
 		}
 		if transferOwnership {
@@ -310,16 +314,16 @@ func collectNamespaceDeployments(ctx context.Context, c client.Client, ns string
 		}
 		workloads = append(workloads, WorkloadFromDeployment(deploy))
 	}
-	return workloads, nil
+	return workloads, owned, nil
 }
 
-func collectNamespaceStatefulSets(ctx context.Context, c client.Client, ns string, core *lightsoutv1alpha1.LightsOutScheduleCore, scheduleName string, transferOwnership bool) ([]Workload, error) {
+func collectNamespaceStatefulSets(ctx context.Context, c client.Client, ns string, core *lightsoutv1alpha1.LightsOutScheduleCore, scheduleName string, transferOwnership bool) (workloads, owned []Workload, err error) {
 	logger := log.FromContext(ctx)
 	var list appsv1.StatefulSetList
 	if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	workloads := make([]Workload, 0, len(list.Items))
+	workloads = make([]Workload, 0, len(list.Items))
 	for i := range list.Items {
 		sts := &list.Items[i]
 		excluded, err := ShouldExcludeWorkload(sts.Labels, core.ExcludeLabels)
@@ -332,6 +336,7 @@ func collectNamespaceStatefulSets(ctx context.Context, c client.Client, ns strin
 		}
 		if !core.IncludeOwnedWorkloads && hasControllerOwner(sts.OwnerReferences) {
 			logger.V(1).Info("Skipped StatefulSet", "reason", "controlled by another controller", "statefulset", sts.Name, "namespace", ns)
+			owned = append(owned, WorkloadFromStatefulSet(sts))
 			continue
 		}
 		if transferOwnership {
@@ -348,16 +353,16 @@ func collectNamespaceStatefulSets(ctx context.Context, c client.Client, ns strin
 		}
 		workloads = append(workloads, WorkloadFromStatefulSet(sts))
 	}
-	return workloads, nil
+	return workloads, owned, nil
 }
 
-func collectNamespaceCronJobs(ctx context.Context, c client.Client, ns string, core *lightsoutv1alpha1.LightsOutScheduleCore, scheduleName string, transferOwnership bool) ([]Workload, error) {
+func collectNamespaceCronJobs(ctx context.Context, c client.Client, ns string, core *lightsoutv1alpha1.LightsOutScheduleCore, scheduleName string, transferOwnership bool) (workloads, owned []Workload, err error) {
 	logger := log.FromContext(ctx)
 	var list batchv1.CronJobList
 	if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	workloads := make([]Workload, 0, len(list.Items))
+	workloads = make([]Workload, 0, len(list.Items))
 	for i := range list.Items {
 		cj := &list.Items[i]
 		excluded, err := ShouldExcludeWorkload(cj.Labels, core.ExcludeLabels)
@@ -370,6 +375,7 @@ func collectNamespaceCronJobs(ctx context.Context, c client.Client, ns string, c
 		}
 		if !core.IncludeOwnedWorkloads && hasControllerOwner(cj.OwnerReferences) {
 			logger.V(1).Info("Skipped CronJob", "reason", "controlled by another controller", "cronjob", cj.Name, "namespace", ns)
+			owned = append(owned, WorkloadFromCronJob(cj))
 			continue
 		}
 		if transferOwnership {
@@ -386,7 +392,7 @@ func collectNamespaceCronJobs(ctx context.Context, c client.Client, ns string, c
 		}
 		workloads = append(workloads, WorkloadFromCronJob(cj))
 	}
-	return workloads, nil
+	return workloads, owned, nil
 }
 
 // scaleWorkloads handles the complete scaling workflow using a budget-based single-pass
@@ -412,7 +418,7 @@ func scaleWorkloads(
 ) (*scaleWorkloadsResult, error) {
 	logger := log.FromContext(ctx)
 
-	workloads, err := collectWorkloads(ctx, c, cfg.Namespaces, core, cfg.ScheduleName, cfg.TransferOwnership)
+	workloads, _, err := collectWorkloads(ctx, c, cfg.Namespaces, core, cfg.ScheduleName, cfg.TransferOwnership)
 	if err != nil {
 		return nil, err
 	}

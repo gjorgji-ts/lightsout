@@ -103,6 +103,17 @@ func recordScalingEvents(recorder events.EventRecorder, scheduleObj runtime.Obje
 	}
 }
 
+// recordRehearsalEvent emits a Rehearsed event on the schedule with the size of the
+// plan. It is a no-op when recorder is nil.
+func recordRehearsalEvent(recorder events.EventRecorder, scheduleObj runtime.Object, plan *lightsoutv1alpha1.RehearsalStatus) {
+	if recorder == nil {
+		return
+	}
+	recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonRehearsed, constants.EventActionRehearse,
+		"Rehearsal plan changed: the next downscale would change %d workloads and %d other resources, and leave %d running",
+		plan.TotalWorkloads, len(plan.Resources), len(plan.Skipped))
+}
+
 // recordAlwaysOnNamespaceEvents emits one AlwaysOn event on the schedule for each
 // namespace a downscale left running because of the always-on annotation. It is a
 // no-op when recorder is nil.

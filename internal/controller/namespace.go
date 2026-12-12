@@ -125,7 +125,7 @@ func FilterAlwaysOnNamespaces(ctx context.Context, c client.Client, namespaces [
 func skippedStatus(alwaysOnNamespaces []string, workloads []lightsoutv1alpha1.SkippedWorkload) []lightsoutv1alpha1.SkippedWorkload {
 	out := make([]lightsoutv1alpha1.SkippedWorkload, 0, len(alwaysOnNamespaces)+len(workloads))
 	for _, ns := range alwaysOnNamespaces {
-		out = append(out, lightsoutv1alpha1.SkippedWorkload{Kind: "Namespace", Name: ns, Reason: skipReasonAlwaysOn})
+		out = append(out, namespaceSkipped(ns, skipReasonAlwaysOn))
 	}
 	out = append(out, workloads...)
 	if len(out) > maxSkippedWorkloads {

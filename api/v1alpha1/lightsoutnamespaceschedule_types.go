@@ -87,6 +87,11 @@ type LightsOutNamespaceScheduleStatus struct {
 	// +optional
 	Overrides []Override `json:"overrides,omitempty"`
 
+	// Rehearsal is the plan of the next downscale. It is present only while
+	// spec.rehearsal is true.
+	// +optional
+	Rehearsal *RehearsalStatus `json:"rehearsal,omitempty"`
+
 	// Conditions represent the current state of the schedule.
 	// +listType=map
 	// +listMapKey=type
@@ -101,6 +106,7 @@ type LightsOutNamespaceScheduleStatus struct {
 // +kubebuilder:printcolumn:name="Upscale",type="string",JSONPath=".spec.upscale"
 // +kubebuilder:printcolumn:name="Downscale",type="string",JSONPath=".spec.downscale"
 // +kubebuilder:printcolumn:name="Suspended",type="boolean",JSONPath=".spec.suspend"
+// +kubebuilder:printcolumn:name="Rehearsal",type="boolean",JSONPath=".spec.rehearsal"
 // +kubebuilder:printcolumn:name="Age",type="date",JSONPath=".metadata.creationTimestamp"
 
 // LightsOutNamespaceSchedule is the Schema for namespace-scoped scaling schedules.

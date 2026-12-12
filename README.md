@@ -32,6 +32,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 - **Namespace targeting** by label selector, explicit list, or exclusion
 - **Namespace-scoped schedules** so a team can set its own hours, which take precedence over a cluster-wide schedule
 - **Night light** that keeps a small replica count running overnight, instead of zero
+- **Rehearsal** that shows what the next downscale would change, before it changes anything
 - **Holds** that keep a workload or namespace up or down until a set time, with one annotation
 - **Rate-limited scaling** in batches, to avoid an API spike on large clusters
 - **Sync wave ordering** so a database comes up before the applications that query it, read from the ArgoCD annotations your manifests already carry
@@ -102,6 +103,7 @@ For the internals, see [Architecture](docs/architecture.md).
 | `namespaces` | []string | No | Explicit list of namespace names |
 | `excludeNamespaces` | []string | No | Namespaces to leave alone |
 | `suspend` | bool | No | Pauses every operation (default: `false`) |
+| `rehearsal` | bool | No | Writes the plan of the next downscale to `status.rehearsal` and changes nothing (default: `false`) |
 | `workloadTypes` | []string | No | Limits to `Deployment`, `StatefulSet` or `CronJob` |
 | `excludeLabels` | LabelSelector | No | Skips workloads carrying these labels |
 | `includeOwnedWorkloads` | bool | No | Scales workloads owned by another controller (default: `false`) |
@@ -196,6 +198,24 @@ metadata:
 * If an HPA targets the workload, the count does not go below the HPA's `minReplicas`. For more information, see [HPA integration](docs/hpa.md#night-light).
 * A change to the value or the annotation applies at the next downscale. A workload that is already down keeps its count.
 
+### Rehearsal
+
+Start a new or changed schedule with `rehearsal: true`. The schedule writes the plan of its next downscale to `status.rehearsal` and changes nothing:
+
+```yaml
+spec:
+  rehearsal: true
+```
+
+```sh
+kubectl get lightsoutschedule night -o jsonpath='{.status.rehearsal}'
+```
+
+* The plan lists the workloads in scaling order, with sync wave, batch and replica counts. It also lists the custom resources, ArgoCD Applications and Flux resources that the downscale changes.
+* `skipped` lists what the downscale leaves running, with the reason: owned by another controller, user-parked, always-on or a lights-on hold.
+* The schedule computes the plan again every 5 minutes. A `Rehearsed` event shows when the plan changes.
+* Workloads that the schedule scaled down before stay down. Set `rehearsal: false` and the next reconcile applies the schedule.
+
 ### Operator-managed workloads
 
 LightsOut skips workloads that carry a controller owner reference, such as a StatefulSet built by a database operator. The owning controller reconciles the replica count straight back, so scaling one to zero starts a fight LightsOut loses. Worse, its own annotation then makes the next reconcile treat the workload as already scaled down.
@@ -286,6 +306,7 @@ LightsOut serves these Prometheus metrics on the metrics endpoint:
 | `lightsout_scaling_workloads_processed_total` | Counter | Workloads processed, by result |
 | `lightsout_scaling_duration_seconds` | Histogram | Duration of scaling operations |
 | `lightsout_stuck_terminating_pods` | Gauge | Pods past their grace period after a downscale |
+| `lightsout_rehearsal_workloads` | Gauge | Workloads the next downscale would change, for a schedule in rehearsal |
 | `lightsout_last_reconcile_timestamp_seconds` | Gauge | Unix timestamp of the last reconcile |
 
 On `lightsout_scaling_operations_total` and `lightsout_scaling_errors_total`, the `workload_type` label carries the kind. For a custom resource that is its own kind, such as `Cluster` or `RabbitmqCluster`, rather than `Deployment`, `StatefulSet` or `CronJob`.

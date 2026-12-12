@@ -47,6 +47,20 @@ const (
 	// skipReasonAtNightLight marks a workload that already runs the night-light replica
 	// count or fewer. LightsOut does not claim it.
 	skipReasonAtNightLight = "at or below night light"
+	// skipReasonAlreadyDown marks a Deployment or StatefulSet that this schedule
+	// already scaled down.
+	skipReasonAlreadyDown = "already scaled down"
+	// skipReasonAlreadyManaged marks a CronJob that this schedule already suspended.
+	skipReasonAlreadyManaged = "already managed"
+	// skipReasonUserSuspended marks a CronJob a user suspended. LightsOut does not
+	// claim it.
+	skipReasonUserSuspended = "suspended by user"
+	// skipReasonOwned marks a workload that another controller owns. The schedule
+	// leaves it to that controller unless spec.includeOwnedWorkloads is set.
+	skipReasonOwned = "owned by another controller"
+	// skipReasonLightsOnHold marks a workload or namespace that a lights-on-until
+	// hold keeps up through the downscale.
+	skipReasonLightsOnHold = "lights-on hold"
 )
 
 // ScaleResult contains the result of a scaling operation.
@@ -124,32 +138,36 @@ func nightLightTarget(obj client.Object, kind string, nightLight int32, hpaList 
 	return target
 }
 
+// replicasDownSkipReason returns the reason a downscale leaves a Deployment or
+// StatefulSet as it is, or an empty string when the downscale changes it. The scaler
+// and the rehearsal plan both use it, so the two cannot disagree.
+//
+// Replicas explicitly at 0 with no original-replicas annotation is user-managed, such
+// as a maintenance mode. A workload the user parked at zero is not ours to claim.
+func replicasDownSkipReason(managedBy, originalReplicas, scheduleName string, current, target int32) string {
+	switch {
+	case managedBy != "" && managedBy != scheduleName:
+		return skipReasonDifferentSchedule
+	case originalReplicas != "":
+		return skipReasonAlreadyDown
+	case current == 0:
+		return skipReasonUserParked
+	case current <= target:
+		return skipReasonAtNightLight
+	}
+	return ""
+}
+
 func scaleReplicasDown(ctx context.Context, c client.Client, obj client.Object, kind string, replicas *int32, target int32, scheduleName, managedBy, originalReplicas string, hpaList *unstructured.UnstructuredList, logger logr.Logger) (*ScaleResult, error) {
-	if managedBy != "" && managedBy != scheduleName {
-		logger.Info("Skipped workload", "reason", "managed by another schedule", "managedBy", managedBy)
-		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
-	}
-
-	// Skip if already scaled down (has original-replicas annotation)
-	if originalReplicas != "" {
-		logger.V(1).Info("Skipped workload", "reason", "already scaled down")
-		return &ScaleResult{Skipped: true, SkipReason: "already scaled down"}, nil
-	}
-
-	// Get the current replica count. A nil Spec.Replicas defaults to 1 in Kubernetes,
-	// and this mirrors that, to capture the effective count.
-	//
-	// Replicas explicitly at 0 with no annotation is user-managed, such as a
-	// maintenance mode. Skip it: a workload the user parked at zero is not ours
-	// to claim.
+	// Nil Spec.Replicas defaults to 1 in Kubernetes. Mirror that for the effective count.
 	currentReplicas := ptr.Deref(replicas, 1)
-	if currentReplicas == 0 {
-		logger.V(1).Info("Skipped workload", "reason", "already at 0 replicas, user-managed")
-		return &ScaleResult{Skipped: true, SkipReason: skipReasonUserParked}, nil
-	}
-	if currentReplicas <= target {
-		logger.V(1).Info("Skipped workload", "reason", skipReasonAtNightLight, "replicas", currentReplicas, "nightLight", target)
-		return &ScaleResult{Skipped: true, SkipReason: skipReasonAtNightLight}, nil
+	if reason := replicasDownSkipReason(managedBy, originalReplicas, scheduleName, currentReplicas, target); reason != "" {
+		if reason == skipReasonDifferentSchedule {
+			logger.Info("Skipped workload", "reason", reason, "managedBy", managedBy)
+		} else {
+			logger.V(1).Info("Skipped workload", "reason", reason, "replicas", currentReplicas, "nightLight", target)
+		}
+		return &ScaleResult{Skipped: true, SkipReason: reason}, nil
 	}
 
 	// Disable HPA scale-up before replica write, to prevent HPA fight-back.
@@ -286,24 +304,30 @@ func ScaleCronJob(ctx context.Context, c client.Client, cj *batchv1.CronJob, sch
 	return scaleCronJobDown(ctx, c, cj, scheduleName, managedBy, originalSuspend, logger)
 }
 
+// cronJobDownSkipReason returns the reason a downscale leaves a CronJob as it is, or an
+// empty string when the downscale suspends it. A CronJob suspended with no
+// original-suspend annotation is user-managed.
+func cronJobDownSkipReason(managedBy, originalSuspend, scheduleName string, suspended bool) string {
+	switch {
+	case managedBy != "" && managedBy != scheduleName:
+		return skipReasonDifferentSchedule
+	case originalSuspend != "":
+		return skipReasonAlreadyManaged
+	case suspended:
+		return skipReasonUserSuspended
+	}
+	return ""
+}
+
 func scaleCronJobDown(ctx context.Context, c client.Client, cj *batchv1.CronJob, scheduleName, managedBy, originalSuspend string, logger logr.Logger) (*ScaleResult, error) {
-	if managedBy != "" && managedBy != scheduleName {
-		logger.Info("Skipped CronJob", "reason", "managed by another schedule", "managedBy", managedBy)
-		return &ScaleResult{Skipped: true, SkipReason: skipReasonDifferentSchedule}, nil
-	}
-
-	// Skip if already has annotation (already managed)
-	if originalSuspend != "" {
-		logger.V(1).Info("Skipped CronJob", "reason", "already managed")
-		return &ScaleResult{Skipped: true, SkipReason: "already managed"}, nil
-	}
-
-	isSuspended := cj.Spec.Suspend != nil && *cj.Spec.Suspend
-
-	// If already suspended without annotation, it's user-managed - skip
-	if isSuspended {
-		logger.V(1).Info("Skipped CronJob", "reason", "already suspended by user")
-		return &ScaleResult{Skipped: true, SkipReason: "suspended by user"}, nil
+	suspended := ptr.Deref(cj.Spec.Suspend, false)
+	if reason := cronJobDownSkipReason(managedBy, originalSuspend, scheduleName, suspended); reason != "" {
+		if reason == skipReasonDifferentSchedule {
+			logger.Info("Skipped CronJob", "reason", reason, "managedBy", managedBy)
+		} else {
+			logger.V(1).Info("Skipped CronJob", "reason", reason)
+		}
+		return &ScaleResult{Skipped: true, SkipReason: reason}, nil
 	}
 
 	// Suspend the cronjob. Patched rather than updated, for the reason given in scaleReplicasDown.

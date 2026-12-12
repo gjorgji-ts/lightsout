@@ -30,6 +30,7 @@ You declare the schedule as a resource, and the controller keeps the cluster mat
 2. The controller sees the change and reconciles. A change to an `always-on`, `lights-on-until` or `lights-off-until` annotation also starts a reconcile.
 3. It decides whether the current time falls in the up period or the down period.
 4. It resolves the namespaces and workloads in scope.
+   With `rehearsal` set, it writes the plan of the next downscale to `status.rehearsal`, changes nothing and requeues in 5 minutes.
 5. It scales them, and records the original state in annotations.
 6. It writes the current state and the next transition times to the status.
 7. It requeues itself for the next transition, or sooner if a batch is still in progress or a hold ends.
@@ -79,6 +80,7 @@ Two reconcilers run in the same process.
 - Reads the spec
 - Asks the period calculator for the current state
 - Asks namespace discovery for the candidate namespaces
+- Stops here when the spec sets `rehearsal`: it writes the plan of the next downscale to `status.rehearsal` and makes no other write
 - Drops any namespace that has the `always-on` annotation, and restores what it scaled down there before
 - Drops any namespace that holds a `LightsOutNamespaceSchedule`, because the local schedule wins
 - Moves any namespace with a hold against the current period to its own pass, which runs the same steps in the direction of the hold

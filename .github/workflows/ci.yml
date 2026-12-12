@@ -33,7 +33,7 @@ jobs:
       # golangci-lint already runs in build-test-lint.
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
-          prek-version: "0.6.0"
+          prek-version: "0.6.1"
           extra-args: --all-files --skip golangci-lint
 
       # The hooks above check staged changes. These steps check the pull request commits.

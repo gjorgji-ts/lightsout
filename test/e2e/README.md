@@ -13,7 +13,7 @@ Both share `e2e_suite_test.go`. It builds the manager image, loads it into Kind,
 
 ## Core behaviour tests
 
-Scaling, namespace targeting, HPA, safety protections, always-on annotations, lights-on and lights-off holds, night light, webhooks, schedule lifecycle, namespace schedules and sync waves. Run them with `make test-e2e`, which takes roughly 26 minutes. `Stuck Termination` accounts for 6 of those on its own, because it watches the count across a full check interval. `Sync waves` accounts for 6 more, because every wave is waited for in real time.
+Scaling, namespace targeting, HPA, safety protections, always-on annotations, lights-on and lights-off holds, night light, rehearsal, webhooks, schedule lifecycle, namespace schedules and sync waves. Run them with `make test-e2e`, which takes roughly 27 minutes. `Stuck Termination` accounts for 6 of those on its own, because it watches the count across a full check interval. `Sync waves` accounts for 6 more, because every wave is waited for in real time.
 
 ### How the sync wave case holds a wave
 
@@ -91,7 +91,7 @@ make test-e2e-operator OPERATOR=rabbitmq,clickhouse,keycloak
 make test-e2e-operator OPERATOR=all      # needs a large machine
 ```
 
-With `OPERATOR=all` the cases continue after one fails, so a single broken recipe does not hide the rest. A full run takes about 34 to 38 minutes on a laptop, plus roughly a minute of suite setup.
+With `OPERATOR=all` the cases continue after one fails, so a single broken recipe does not hide the rest. A full run takes about 33 to 38 minutes on a laptop, plus roughly a minute of suite setup.
 
 Case times vary with machine load and with what the image cache holds. `redis` finishes in about a minute. `eck` and the two StarRocks cases take several. A first pull of a multi-GB image takes longer still.
 

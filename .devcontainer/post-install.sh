@@ -4,9 +4,9 @@ set -euxo pipefail
 # Pinned tool versions. Bump kubectl with the k8s.io/api minor version in go.mod,
 # and kubebuilder with cliVersion in PROJECT. The Makefile pins helm, and
 # devcontainer.json pins Docker-in-Docker and Kind.
-KUBECTL_VERSION=v1.37.3
+KUBECTL_VERSION=v1.37.4
 KUBEBUILDER_VERSION=v4.16.0
-PREK_VERSION=v0.6.0
+PREK_VERSION=v0.6.1
 
 ARCH=$(go env GOARCH)
 
