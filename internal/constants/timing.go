@@ -50,4 +50,9 @@ const (
 	// failed for some workloads. Short, because a schedule deletion or an always-on
 	// namespace waits on it.
 	RestoreRetryInterval = 5 * time.Second
+
+	// RehearsalRefreshInterval is how often a schedule in rehearsal computes its plan
+	// again. Workload changes do not start a reconcile, so this refresh is the only
+	// thing that adds a new workload to the plan.
+	RehearsalRefreshInterval = 5 * time.Minute
 )

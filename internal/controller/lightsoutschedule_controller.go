@@ -127,6 +127,11 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		return ctrl.Result{}, err
 	}
 
+	// Before the orphan release: rehearsal writes nothing but status.
+	if schedule.Spec.Rehearsal {
+		return r.rehearse(ctx, &schedule, period, targetNamespaces, alwaysOnNamespaces, holds, now)
+	}
+
 	// Release any workloads this schedule still owns in namespaces that have dropped
 	// out of its target set (e.g. removed from spec.namespaces). Without this they keep
 	// the managed-by annotation/label forever, stranded scaled-down and unclaimable.
@@ -218,6 +223,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		schedule.Status.SkippedWorkloads = skippedStatus(alwaysOnNamespaces, append(scaleResult.skipped, held.skipped...))
 	}
 	schedule.Status.Overrides = overrideStatus(overrides)
+	schedule.Status.Rehearsal = nil
 	schedule.Status.ObservedGeneration = schedule.Generation
 	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
 	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
@@ -274,6 +280,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	ScaledWorkloads.WithLabelValues(schedule.Name, "deployment").Set(float64(reported.DeploymentsScaled))
 	ScaledWorkloads.WithLabelValues(schedule.Name, "statefulset").Set(float64(reported.StatefulSetsScaled))
 	ScaledWorkloads.WithLabelValues(schedule.Name, "cronjob").Set(float64(reported.CronJobsSuspended))
+	RehearsalWorkloads.DeleteLabelValues(schedule.Name)
 
 	LastReconcileTime.WithLabelValues(schedule.Name).SetToCurrentTime()
 
@@ -313,6 +320,62 @@ func (r *LightsOutScheduleReconciler) scaleWorkloads(
 		return nil, fmt.Errorf("scaling workloads: %w", err)
 	}
 	return result, nil
+}
+
+// rehearse writes the plan of the next downscale to status.rehearsal. It changes
+// nothing else: no workload, HPA or integration write, and no orphan release.
+// status.namespaces still gets the managed namespaces, because the watch map reads it.
+func (r *LightsOutScheduleReconciler) rehearse(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutSchedule,
+	period *PeriodResult,
+	targets, alwaysOn []string,
+	holds map[string]hold,
+	now time.Time,
+) (ctrl.Result, error) {
+	managed, err := FilterNamespacesWithLocalSchedules(ctx, r.Client, targets)
+	if err != nil {
+		r.setErrorCondition(ctx, schedule, err)
+		return ctrl.Result{}, fmt.Errorf("filtering namespaces with local schedules: %w", err)
+	}
+	namespaces, heldUp := splitLightsOnNamespaces(managed, holds)
+	skipped := make([]lightsoutv1alpha1.SkippedWorkload, 0, len(alwaysOn)+len(heldUp))
+	for _, ns := range alwaysOn {
+		skipped = append(skipped, namespaceSkipped(ns, skipReasonAlwaysOn))
+	}
+	skipped = append(skipped, heldUp...)
+
+	plan, err := planRehearsal(ctx, r.Client, &schedule.Spec.LightsOutScheduleCore, rehearsalConfig{
+		ScheduleName: schedule.Name,
+		Namespaces:   namespaces,
+		Skipped:      skipped,
+		Now:          now,
+	})
+	if err != nil {
+		r.setErrorCondition(ctx, schedule, err)
+		return ctrl.Result{}, fmt.Errorf("planning rehearsal: %w", err)
+	}
+	changed := rehearsalChanged(schedule.Status.Rehearsal, plan)
+
+	schedule.Status.State = lightsoutv1alpha1.ScheduleState(period.State)
+	schedule.Status.Namespaces = managed
+	schedule.Status.Rehearsal = plan
+	schedule.Status.ObservedGeneration = schedule.Generation
+	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
+	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
+	meta.SetStatusCondition(&schedule.Status.Conditions, rehearsalCondition(schedule.Generation))
+	if err := r.Status().Update(ctx, schedule); err != nil {
+		return ctrl.Result{}, fmt.Errorf("updating status: %w", err)
+	}
+
+	if changed {
+		recordRehearsalEvent(r.Recorder, schedule, plan)
+	}
+	RehearsalWorkloads.WithLabelValues(schedule.Name).Set(float64(plan.TotalWorkloads))
+	LastReconcileTime.WithLabelValues(schedule.Name).SetToCurrentTime()
+
+	log.FromContext(ctx).Info("Completed rehearsal", "totalWorkloads", plan.TotalWorkloads, "requeueAfter", constants.RehearsalRefreshInterval)
+	return ctrl.Result{RequeueAfter: constants.RehearsalRefreshInterval}, nil
 }
 
 // targetNamespaces returns the namespaces the schedule targets, the always-on ones it

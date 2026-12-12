@@ -124,6 +124,10 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		r.setErrorCondition(ctx, &schedule, err)
 		return ctrl.Result{}, fmt.Errorf("getting namespace %q: %w", schedule.Namespace, err)
 	}
+	// Before keepNamespaceOn: its restore is a write.
+	if schedule.Spec.Rehearsal {
+		return r.rehearse(ctx, &schedule, period, &ns, now)
+	}
 	if isAlwaysOn(ns.Annotations) {
 		return r.keepNamespaceOn(ctx, &schedule, period, now)
 	}
@@ -205,6 +209,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	}
 	overrides = append(overrides, scaleResult.overrides...)
 	schedule.Status.Overrides = overrideStatus(overrides)
+	schedule.Status.Rehearsal = nil
 	schedule.Status.ObservedGeneration = schedule.Generation
 	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
 	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
@@ -264,6 +269,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	ScaledWorkloads.WithLabelValues(scheduleLabel, "deployment").Set(float64(reported.DeploymentsScaled))
 	ScaledWorkloads.WithLabelValues(scheduleLabel, "statefulset").Set(float64(reported.StatefulSetsScaled))
 	ScaledWorkloads.WithLabelValues(scheduleLabel, "cronjob").Set(float64(reported.CronJobsSuspended))
+	RehearsalWorkloads.DeleteLabelValues(scheduleLabel)
 
 	LastReconcileTime.WithLabelValues(scheduleLabel).SetToCurrentTime()
 
@@ -302,6 +308,7 @@ func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
 	schedule.Status.ScalingProgress = nil
 	schedule.Status.WaveProgress = nil
 	schedule.Status.SkippedWorkloads = skippedStatus([]string{schedule.Namespace}, nil)
+	schedule.Status.Rehearsal = nil
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
 		Status:             metav1.ConditionTrue,
@@ -320,6 +327,55 @@ func (r *LightsOutNamespaceScheduleReconciler) keepNamespaceOn(
 	requeueAfter := calculateRequeueAfter(period, scaleUp, &scaleWorkloadsResult{}, nil, false, now)
 	logger.Info("Skipped scaling", "reason", "namespace is always-on", "requeueAfter", requeueAfter)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
+}
+
+// rehearse writes the plan of the next downscale to status.rehearsal and changes
+// nothing else. An always-on namespace or a lights-on hold on the namespace gives an
+// empty plan with the namespace as the only skipped entry.
+func (r *LightsOutNamespaceScheduleReconciler) rehearse(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule,
+	period *PeriodResult,
+	ns *corev1.Namespace,
+	now time.Time,
+) (ctrl.Result, error) {
+	cfg := rehearsalConfig{ScheduleName: schedule.Name, TakeOver: true, Now: now}
+	h, held, _ := parseHold(ns.Annotations, now)
+	switch {
+	case isAlwaysOn(ns.Annotations):
+		cfg.Skipped = []lightsoutv1alpha1.SkippedWorkload{namespaceSkipped(schedule.Namespace, skipReasonAlwaysOn)}
+	case held && h.up:
+		cfg.Skipped = []lightsoutv1alpha1.SkippedWorkload{namespaceSkipped(schedule.Namespace, skipReasonLightsOnHold)}
+	default:
+		cfg.Namespaces = []string{schedule.Namespace}
+	}
+
+	plan, err := planRehearsal(ctx, r.Client, &schedule.Spec.LightsOutScheduleCore, cfg)
+	if err != nil {
+		r.setErrorCondition(ctx, schedule, err)
+		return ctrl.Result{}, fmt.Errorf("planning rehearsal: %w", err)
+	}
+	changed := rehearsalChanged(schedule.Status.Rehearsal, plan)
+
+	schedule.Status.State = lightsoutv1alpha1.ScheduleState(period.State)
+	schedule.Status.Rehearsal = plan
+	schedule.Status.ObservedGeneration = schedule.Generation
+	schedule.Status.NextUpscaleTime = &metav1.Time{Time: period.NextUpscale}
+	schedule.Status.NextDownscaleTime = &metav1.Time{Time: period.NextDownscale}
+	meta.SetStatusCondition(&schedule.Status.Conditions, rehearsalCondition(schedule.Generation))
+	if err := r.Status().Update(ctx, schedule); err != nil {
+		return ctrl.Result{}, fmt.Errorf("updating status: %w", err)
+	}
+
+	if changed {
+		recordRehearsalEvent(r.Recorder, schedule, plan)
+	}
+	scheduleLabel := schedule.Namespace + "/" + schedule.Name
+	RehearsalWorkloads.WithLabelValues(scheduleLabel).Set(float64(plan.TotalWorkloads))
+	LastReconcileTime.WithLabelValues(scheduleLabel).SetToCurrentTime()
+
+	log.FromContext(ctx).Info("Completed rehearsal", "totalWorkloads", plan.TotalWorkloads, "requeueAfter", constants.RehearsalRefreshInterval)
+	return ctrl.Result{RequeueAfter: constants.RehearsalRefreshInterval}, nil
 }
 
 // scaleWorkloads delegates to the shared package-level scaleWorkloads function with

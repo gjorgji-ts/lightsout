@@ -242,7 +242,7 @@ func TestCollectWorkloads(t *testing.T) {
 	}
 
 	core := &lightsoutv1alpha1.LightsOutScheduleCore{}
-	workloads, err := collectWorkloads(context.Background(), r.Client, []string{"ns1"}, core, "", false)
+	workloads, _, err := collectWorkloads(context.Background(), r.Client, []string{"ns1"}, core, "", false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

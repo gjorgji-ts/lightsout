@@ -27,6 +27,9 @@ spec:
     - jsonPath: .spec.suspend
       name: Suspended
       type: boolean
+    - jsonPath: .spec.rehearsal
+      name: Rehearsal
+      type: boolean
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
@@ -356,6 +359,15 @@ spec:
                 format: int32
                 minimum: 0
                 type: integer
+              rehearsal:
+                default: false
+                description: |-
+                  Rehearsal makes the schedule compute the plan of its next downscale without
+                  changing anything. The plan goes to status.rehearsal. The schedule does not
+                  touch workloads, HPAs, custom resources, ArgoCD Applications or Flux
+                  resources. Workloads that the schedule scaled down before stay down. When
+                  Rehearsal goes back to false, the next reconcile applies the schedule.
+                type: boolean
               suspend:
                 default: false
                 description: Suspend pauses all scaling operations when true.
@@ -528,6 +540,132 @@ spec:
                   type: object
                 maxItems: 50
                 type: array
+              rehearsal:
+                description: |-
+                  Rehearsal is the plan of the next downscale. It is present only while
+                  spec.rehearsal is true.
+                properties:
+                  generatedAt:
+                    description: GeneratedAt is the time the schedule computed the
+                      plan.
+                    format: date-time
+                    type: string
+                  resources:
+                    description: |-
+                      Resources lists the custom resources, ArgoCD Applications and Flux resources
+                      that the downscale would change. The list holds at most 50 entries.
+                    items:
+                      description: |-
+                        PlannedResource is one custom resource, ArgoCD Application or Flux resource that
+                        the next downscale would change.
+                      properties:
+                        action:
+                          description: |-
+                            Action is what the downscale does to the resource: setFields or delete for a
+                            custom resource, label for an ArgoCD Application, suspend for a Flux resource.
+                          type: string
+                        kind:
+                          description: Kind of the resource.
+                          type: string
+                        name:
+                          description: Name of the resource.
+                          type: string
+                        namespace:
+                          description: Namespace of the resource.
+                          type: string
+                      required:
+                      - action
+                      - kind
+                      - name
+                      type: object
+                    maxItems: 50
+                    type: array
+                  skipped:
+                    description: |-
+                      Skipped lists the workloads and namespaces that the downscale would leave
+                      running, with the reason. Namespaces come first. The list holds at most 50
+                      entries.
+                    items:
+                      description: SkippedWorkload is a workload or namespace the
+                        schedule left running on purpose.
+                      properties:
+                        kind:
+                          description: Kind is Deployment, StatefulSet, CronJob or
+                            Namespace.
+                          type: string
+                        name:
+                          description: Name of the workload or namespace.
+                          type: string
+                        namespace:
+                          description: Namespace of the workload. Empty for a Namespace
+                            entry.
+                          type: string
+                        reason:
+                          description: Reason the schedule skipped it, for example
+                            always-on.
+                          type: string
+                      required:
+                      - kind
+                      - name
+                      - reason
+                      type: object
+                    maxItems: 50
+                    type: array
+                  totalWorkloads:
+                    description: |-
+                      TotalWorkloads is the number of workloads that the downscale would change.
+                      It is also correct when the workloads list is cut off.
+                    type: integer
+                  workloads:
+                    description: |-
+                      Workloads lists the workloads that the downscale would change, in the order
+                      it scales them. The list holds at most 100 entries.
+                    items:
+                      description: PlannedWorkload is one workload that the next downscale
+                        would change.
+                      properties:
+                        batch:
+                          description: |-
+                            Batch is the batch that scales the workload, counted from 1. It is set only
+                            when spec.downscaleRateLimit.batchSize is set and the workload is not down yet.
+                          type: integer
+                        from:
+                          description: |-
+                            From is the current replica count, or "false" for the suspend field of a
+                            CronJob. For a workload that this schedule already scaled down, it is the
+                            replica count that the next upscale restores.
+                          type: string
+                        kind:
+                          description: Kind is Deployment, StatefulSet or CronJob.
+                          type: string
+                        name:
+                          description: Name of the workload.
+                          type: string
+                        namespace:
+                          description: Namespace of the workload.
+                          type: string
+                        to:
+                          description: To is the replica count after the downscale,
+                            or "true" for a CronJob.
+                          type: string
+                        wave:
+                          description: |-
+                            Wave is the ArgoCD sync wave of the workload. It is present only when
+                            spec.argoCD.syncWaves is on. A pointer keeps wave 0 in the output.
+                          type: integer
+                      required:
+                      - from
+                      - kind
+                      - name
+                      - namespace
+                      - to
+                      type: object
+                    maxItems: 100
+                    type: array
+                required:
+                - generatedAt
+                - totalWorkloads
+                type: object
               scalingProgress:
                 description: |-
                   ScalingProgress shows progress during batched scaling operations.

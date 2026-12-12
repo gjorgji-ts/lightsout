@@ -123,6 +123,83 @@ type SkippedWorkload struct {
 	Reason string `json:"reason"`
 }
 
+// PlannedWorkload is one workload that the next downscale would change.
+type PlannedWorkload struct {
+	// Kind is Deployment, StatefulSet or CronJob.
+	Kind string `json:"kind"`
+
+	// Namespace of the workload.
+	Namespace string `json:"namespace"`
+
+	// Name of the workload.
+	Name string `json:"name"`
+
+	// Wave is the ArgoCD sync wave of the workload. It is present only when
+	// spec.argoCD.syncWaves is on. A pointer keeps wave 0 in the output.
+	// +optional
+	Wave *int `json:"wave,omitempty"`
+
+	// Batch is the batch that scales the workload, counted from 1. It is set only
+	// when spec.downscaleRateLimit.batchSize is set and the workload is not down yet.
+	// +optional
+	Batch int `json:"batch,omitempty"`
+
+	// From is the current replica count, or "false" for the suspend field of a
+	// CronJob. For a workload that this schedule already scaled down, it is the
+	// replica count that the next upscale restores.
+	From string `json:"from"`
+
+	// To is the replica count after the downscale, or "true" for a CronJob.
+	To string `json:"to"`
+}
+
+// PlannedResource is one custom resource, ArgoCD Application or Flux resource that
+// the next downscale would change.
+type PlannedResource struct {
+	// Kind of the resource.
+	Kind string `json:"kind"`
+
+	// Namespace of the resource.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+
+	// Name of the resource.
+	Name string `json:"name"`
+
+	// Action is what the downscale does to the resource: setFields or delete for a
+	// custom resource, label for an ArgoCD Application, suspend for a Flux resource.
+	Action string `json:"action"`
+}
+
+// RehearsalStatus is the plan of the next downscale, for a schedule in rehearsal.
+type RehearsalStatus struct {
+	// GeneratedAt is the time the schedule computed the plan.
+	GeneratedAt metav1.Time `json:"generatedAt"`
+
+	// TotalWorkloads is the number of workloads that the downscale would change.
+	// It is also correct when the workloads list is cut off.
+	TotalWorkloads int `json:"totalWorkloads"`
+
+	// Workloads lists the workloads that the downscale would change, in the order
+	// it scales them. The list holds at most 100 entries.
+	// +kubebuilder:validation:MaxItems=100
+	// +optional
+	Workloads []PlannedWorkload `json:"workloads,omitempty"`
+
+	// Resources lists the custom resources, ArgoCD Applications and Flux resources
+	// that the downscale would change. The list holds at most 50 entries.
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	Resources []PlannedResource `json:"resources,omitempty"`
+
+	// Skipped lists the workloads and namespaces that the downscale would leave
+	// running, with the reason. Namespaces come first. The list holds at most 50
+	// entries.
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	Skipped []SkippedWorkload `json:"skipped,omitempty"`
+}
+
 // OverrideMode is the state a hold annotation keeps its target in.
 // +kubebuilder:validation:Enum=LightsOn;LightsOff
 type OverrideMode string
@@ -342,6 +419,15 @@ type LightsOutScheduleCore struct {
 	// +optional
 	Suspend bool `json:"suspend,omitempty"`
 
+	// Rehearsal makes the schedule compute the plan of its next downscale without
+	// changing anything. The plan goes to status.rehearsal. The schedule does not
+	// touch workloads, HPAs, custom resources, ArgoCD Applications or Flux
+	// resources. Workloads that the schedule scaled down before stay down. When
+	// Rehearsal goes back to false, the next reconcile applies the schedule.
+	// +kubebuilder:default=false
+	// +optional
+	Rehearsal bool `json:"rehearsal,omitempty"`
+
 	// WorkloadTypes specifies which workload types to manage
 	// If empty, all types are managed (Deployment, StatefulSet, CronJob)
 	// +optional
@@ -499,6 +585,11 @@ type LightsOutScheduleStatus struct {
 	// +optional
 	Overrides []Override `json:"overrides,omitempty"`
 
+	// Rehearsal is the plan of the next downscale. It is present only while
+	// spec.rehearsal is true.
+	// +optional
+	Rehearsal *RehearsalStatus `json:"rehearsal,omitempty"`
+
 	// Conditions represent the current state of the schedule.
 	// +listType=map
 	// +listMapKey=type
@@ -513,6 +604,7 @@ type LightsOutScheduleStatus struct {
 // +kubebuilder:printcolumn:name="Upscale",type="string",JSONPath=".spec.upscale"
 // +kubebuilder:printcolumn:name="Downscale",type="string",JSONPath=".spec.downscale"
 // +kubebuilder:printcolumn:name="Suspended",type="boolean",JSONPath=".spec.suspend"
+// +kubebuilder:printcolumn:name="Rehearsal",type="boolean",JSONPath=".spec.rehearsal"
 // +kubebuilder:printcolumn:name="Age",type="date",JSONPath=".metadata.creationTimestamp"
 
 // LightsOutSchedule is the Schema for the lightsoutschedules API.

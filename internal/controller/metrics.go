@@ -147,6 +147,16 @@ var (
 		[]string{labelSchedule, labelNamespace},
 	)
 
+	// RehearsalWorkloads counts the workloads that the next downscale would change, for a
+	// schedule in rehearsal. The series exists only while spec.rehearsal is true.
+	RehearsalWorkloads = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lightsout_rehearsal_workloads",
+			Help: "Workloads the next downscale would change, for a schedule in rehearsal",
+		},
+		[]string{labelSchedule},
+	)
+
 	// LastReconcileTime tracks the unix timestamp of the last successful reconciliation.
 	LastReconcileTime = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
@@ -177,6 +187,7 @@ func clearScheduleMetrics(scheduleLabel string) {
 	ScalingWorkloadsProcessed.DeletePartialMatch(match)
 	ScalingDurationSeconds.DeletePartialMatch(match)
 	StuckTerminatingPods.DeletePartialMatch(match)
+	RehearsalWorkloads.DeletePartialMatch(match)
 	LastReconcileTime.DeletePartialMatch(match)
 }
 
@@ -193,6 +204,7 @@ func init() {
 		ScalingWorkloadsProcessed,
 		ScalingDurationSeconds,
 		StuckTerminatingPods,
+		RehearsalWorkloads,
 		LastReconcileTime,
 	)
 }
