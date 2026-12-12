@@ -294,13 +294,13 @@ ENVTEST_K8S_VERSION ?= $(shell v='$(call gomodver,k8s.io/api)'; \
   [ -n "$$v" ] || { echo "Set ENVTEST_K8S_VERSION manually (k8s.io/api replace has no tag)" >&2; exit 1; }; \
   printf '%s\n' "$$v" | sed -E 's/^v?[0-9]+\.([0-9]+).*/1.\1/')
 
-GOLANGCI_LINT_VERSION ?= v2.15.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 GO_LICENSES_VERSION ?= v2.0.1
 # Keep GITLEAKS_VERSION in sync with the gitleaks rev in .pre-commit-config.yaml.
 GITLEAKS_VERSION ?= v8.30.1
-GOVULNCHECK_VERSION ?= v1.10.0
+GOVULNCHECK_VERSION ?= v1.11.0
 # Keep HELM_VERSION in sync with azure/setup-helm in .github/workflows/main-release.yml.
-HELM_VERSION ?= v4.3.2
+HELM_VERSION ?= v4.3.3
 
 # KIND_NODE_VERSION pins the Kind node image for e2e (e.g. v1.37.0). Empty = kind binary default.
 # Set to match ENVTEST_K8S_VERSION once the installed kind binary publishes that node image.
