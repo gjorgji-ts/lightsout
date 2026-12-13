@@ -111,7 +111,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		timezone = constants.DefaultTimezone
 	}
 
-	period, err := CalculatePeriod(schedule.Spec.Upscale, schedule.Spec.Downscale, timezone, now)
+	period, err := schedulePeriod(&schedule.Spec.LightsOutScheduleCore, timezone, now)
 	if err != nil {
 		r.setErrorCondition(ctx, &schedule, err)
 		return ctrl.Result{}, fmt.Errorf("calculating period: %w", err)
@@ -153,7 +153,8 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	logger.Info("Started reconcile",
 		"namespaces", len(namespaces),
 		"nextUpscale", period.NextUpscale,
-		"nextDownscale", period.NextDownscale)
+		"nextDownscale", period.NextDownscale,
+		"dateRange", period.DateRange)
 
 	var rateLimit *lightsoutv1alpha1.RateLimitConfig
 	if scaleUp {

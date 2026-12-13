@@ -349,6 +349,80 @@ spec:
                   means, such as an operator-specific pause or suspend annotation. Nothing
                   then fights the scaling.
                 type: boolean
+              lightsOff:
+                description: |-
+                  LightsOff lists date ranges in which the schedule stays down, whatever the
+                  cron expressions say. Use it for public holidays and company shutdowns.
+                  LightsOn wins over LightsOff where two ranges overlap.
+                items:
+                  description: |-
+                    DateRange is a named range of wall-clock time in spec.timezone. It starts at From
+                    and ends just before To.
+                  properties:
+                    from:
+                      description: |-
+                        From is the start of the range in the form 2006-01-02T15:04:05, with no
+                        offset. The schedule reads it in spec.timezone.
+                      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+                      type: string
+                    name:
+                      description: Name identifies the range, for example "new-year".
+                      maxLength: 63
+                      minLength: 1
+                      type: string
+                    to:
+                      description: |-
+                        To is the end of the range in the same form as From. It must be after From.
+                        The range does not include To.
+                      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+                      type: string
+                  required:
+                  - from
+                  - name
+                  - to
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+              lightsOn:
+                description: |-
+                  LightsOn lists date ranges in which the schedule stays up, whatever the cron
+                  expressions and LightsOff say. Use it for a release week. The lights-on-until
+                  and lights-off-until annotations still win over LightsOn.
+                items:
+                  description: |-
+                    DateRange is a named range of wall-clock time in spec.timezone. It starts at From
+                    and ends just before To.
+                  properties:
+                    from:
+                      description: |-
+                        From is the start of the range in the form 2006-01-02T15:04:05, with no
+                        offset. The schedule reads it in spec.timezone.
+                      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+                      type: string
+                    name:
+                      description: Name identifies the range, for example "new-year".
+                      maxLength: 63
+                      minLength: 1
+                      type: string
+                    to:
+                      description: |-
+                        To is the end of the range in the same form as From. It must be after From.
+                        The range does not include To.
+                      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$
+                      type: string
+                  required:
+                  - from
+                  - name
+                  - to
+                  type: object
+                maxItems: 50
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               namespaceSelector:
                 description: NamespaceSelector selects namespaces by label.
                 properties:

@@ -92,6 +92,7 @@ func (v *LightsOutScheduleValidator) ValidateCreate(ctx context.Context, schedul
 	}
 
 	warnings := v.checkOverlappingSchedules(ctx, schedule, "")
+	warnings = append(warnings, dateRangeWarnings(&schedule.Spec.LightsOutScheduleCore, time.Now())...)
 	return warnings, nil
 }
 
@@ -105,6 +106,7 @@ func (v *LightsOutScheduleValidator) ValidateUpdate(ctx context.Context, oldSche
 
 	// Check for overlapping schedules (exclude self)
 	warnings := v.checkOverlappingSchedules(ctx, schedule, schedule.Name)
+	warnings = append(warnings, dateRangeWarnings(&schedule.Spec.LightsOutScheduleCore, time.Now())...)
 	return warnings, nil
 }
 
@@ -266,6 +268,7 @@ func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 		}
 	}
 
+	allErrs = append(allErrs, validateDateRanges(core)...)
 	allErrs = append(allErrs, ValidateRateLimit(core.UpscaleRateLimit, "upscaleRateLimit")...)
 	allErrs = append(allErrs, ValidateRateLimit(core.DownscaleRateLimit, "downscaleRateLimit")...)
 

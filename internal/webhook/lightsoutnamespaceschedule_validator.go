@@ -19,6 +19,7 @@ package webhook
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -62,6 +63,7 @@ func (v *LightsOutNamespaceScheduleValidator) ValidateCreate(ctx context.Context
 		return nil, err
 	}
 	warnings := v.checkGlobalScheduleOverlap(ctx, schedule)
+	warnings = append(warnings, dateRangeWarnings(&schedule.Spec.LightsOutScheduleCore, time.Now())...)
 	return warnings, nil
 }
 
@@ -72,6 +74,7 @@ func (v *LightsOutNamespaceScheduleValidator) ValidateUpdate(ctx context.Context
 		return nil, err
 	}
 	warnings := v.checkGlobalScheduleOverlap(ctx, schedule)
+	warnings = append(warnings, dateRangeWarnings(&schedule.Spec.LightsOutScheduleCore, time.Now())...)
 	return warnings, nil
 }
 

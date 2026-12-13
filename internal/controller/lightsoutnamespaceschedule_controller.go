@@ -108,7 +108,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		timezone = constants.DefaultTimezone
 	}
 
-	period, err := CalculatePeriod(schedule.Spec.Upscale, schedule.Spec.Downscale, timezone, now)
+	period, err := schedulePeriod(&schedule.Spec.LightsOutScheduleCore, timezone, now)
 	if err != nil {
 		r.setErrorCondition(ctx, &schedule, err)
 		return ctrl.Result{}, fmt.Errorf("calculating period: %w", err)
@@ -137,7 +137,8 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	logger.Info("Started reconcile",
 		"namespaces", len(namespaces),
 		"nextUpscale", period.NextUpscale,
-		"nextDownscale", period.NextDownscale)
+		"nextDownscale", period.NextDownscale,
+		"dateRange", period.DateRange)
 
 	periodUp := period.State == "Up"
 	scaleUp, flipped, overrides := namespaceHoldDirection(r.Recorder, &schedule, &ns, periodUp, now)
