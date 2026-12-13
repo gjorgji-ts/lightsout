@@ -396,6 +396,28 @@ type CustomResourceConfig struct {
 	Delete bool `json:"delete,omitempty"`
 }
 
+// DateRange is a named range of wall-clock time in spec.timezone. It starts at From
+// and ends just before To.
+type DateRange struct {
+	// Name identifies the range, for example "new-year".
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +required
+	Name string `json:"name"`
+
+	// From is the start of the range in the form 2006-01-02T15:04:05, with no
+	// offset. The schedule reads it in spec.timezone.
+	// +kubebuilder:validation:Pattern=`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$`
+	// +required
+	From string `json:"from"`
+
+	// To is the end of the range in the same form as From. It must be after From.
+	// The range does not include To.
+	// +kubebuilder:validation:Pattern=`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$`
+	// +required
+	To string `json:"to"`
+}
+
 // LightsOutScheduleCore contains the shared scheduling fields used by both
 // LightsOutSchedule and LightsOutNamespaceSchedule.
 type LightsOutScheduleCore struct {
@@ -413,6 +435,24 @@ type LightsOutScheduleCore struct {
 	// +kubebuilder:default="UTC"
 	// +optional
 	Timezone string `json:"timezone,omitempty"`
+
+	// LightsOff lists date ranges in which the schedule stays down, whatever the
+	// cron expressions say. Use it for public holidays and company shutdowns.
+	// LightsOn wins over LightsOff where two ranges overlap.
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	LightsOff []DateRange `json:"lightsOff,omitempty"`
+
+	// LightsOn lists date ranges in which the schedule stays up, whatever the cron
+	// expressions and LightsOff say. Use it for a release week. The lights-on-until
+	// and lights-off-until annotations still win over LightsOn.
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=50
+	// +optional
+	LightsOn []DateRange `json:"lightsOn,omitempty"`
 
 	// Suspend pauses all scaling operations when true.
 	// +kubebuilder:default=false

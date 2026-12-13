@@ -25,7 +25,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 
 ## Features
 
-- **Cron scheduling** with IANA timezone support
+- **Cron scheduling** with IANA timezone support, plus date ranges for holidays and release weeks
 - **Deployments, StatefulSets and CronJobs** scaled to zero or suspended, and restored to the exact values they held
 - **Operator-managed datastores** hibernated through their own custom resources, with applications held back until the data layer is ready
 - **HPA-aware** disables HPA scale-up during the downscale so the autoscaler cannot undo it
@@ -99,6 +99,8 @@ For the internals, see [Architecture](docs/architecture.md).
 | `upscale` | string | Yes | Cron expression for the upscale |
 | `downscale` | string | Yes | Cron expression for the downscale |
 | `timezone` | string | No | IANA timezone (default: `UTC`) |
+| `lightsOff` | []DateRange | No | Date ranges that keep the schedule down ([details](#date-ranges)) |
+| `lightsOn` | []DateRange | No | Date ranges that keep the schedule up, over `lightsOff` |
 | `namespaceSelector` | LabelSelector | No | Selects namespaces by label |
 | `namespaces` | []string | No | Explicit list of namespace names |
 | `excludeNamespaces` | []string | No | Namespaces to leave alone |
@@ -175,6 +177,27 @@ metadata:
 * `status.overrides` lists each active hold with its end time.
 
 A workload hold wins over a namespace hold. `always-on` wins over both.
+
+### Date ranges
+
+To keep a schedule down for a holiday or up for a release week, add date ranges. Each time is wall-clock time in `spec.timezone`, with no offset:
+
+```yaml
+spec:
+  lightsOff:
+    - name: new-year
+      from: "2026-12-31T00:00:00"
+      to: "2027-01-02T08:00:00"
+  lightsOn:
+    - name: release-week
+      from: "2026-11-30T00:00:00"
+      to: "2026-12-05T00:00:00"
+```
+
+* A range starts at `from` and ends just before `to`.
+* The order of precedence is `always-on`, then the holds, then `lightsOn`, then `lightsOff`, then the cron expressions.
+* `nextUpscaleTime` and `nextDownscaleTime` include the ranges.
+* The webhook rejects a range whose `to` is not after `from`. It warns about overlapping ranges and about a range that is over.
 
 ### Night light
 

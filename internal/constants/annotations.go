@@ -108,6 +108,10 @@ const (
 	// DefaultTimezone is the default IANA timezone used when none is specified on a schedule.
 	DefaultTimezone = "UTC"
 
+	// DateRangeLayout is the time layout of spec.lightsOff and spec.lightsOn. It has no
+	// offset, because the schedule reads each time in spec.timezone.
+	DateRangeLayout = "2006-01-02T15:04:05"
+
 	// EventActionScaleUp is the Kubernetes event action string for a scale-up operation.
 	EventActionScaleUp = "ScaleUp"
 

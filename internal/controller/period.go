@@ -33,6 +33,9 @@ type PeriodResult struct {
 	NextDownscale time.Time
 	LastUpscale   time.Time
 	LastDownscale time.Time
+	// DateRange names the spec.lightsOn or spec.lightsOff range that sets State,
+	// such as "lightsOff/new-year". It is empty when the cron sets State.
+	DateRange string
 }
 
 // cachedPeriod stores a cached period result with its validity window.

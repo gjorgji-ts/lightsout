@@ -108,6 +108,8 @@ Both types carry a `lightsout.techsupport.mk/cleanup` finalizer. Deleting a sche
 
 It sizes its search window from the cron frequency, and caches the result until the next transition.
 
+`internal/controller/daterange.go` puts `spec.lightsOn` and `spec.lightsOff` on top of the cron result. It finds the next transitions with a forward walk over the cron times and the range edges. It does not cache its result.
+
 ### Namespace discovery
 
 `internal/controller/namespace.go` resolves the namespaces in scope. Only the cluster-scoped reconciler uses it. Three mechanisms combine:
@@ -267,13 +269,14 @@ The **validating webhook** rejects a schedule that carries:
 - A rate limit with a batch size below 1, or a negative delay
 - An ArgoCD or FluxCD namespace that is not a valid DNS label
 - An `argoCD.warmupTimeout`, `fluxCD.warmupTimeout` or `customResourceWarmupTimeout` of zero or less
+- A `lightsOff` or `lightsOn` range with a time that does not parse, or a `to` that is not after `from`
 - A malformed JSON Pointer, or a missing value, in a `setFields` or `readyWhen` entry
 - A `customResources` entry that combines `delete` with `setFields` or `readyWhen`
 - A `customResources` entry that sets neither `setFields` nor `delete`, and so does nothing
 
 The pointer checks matter more than they look. The controller cannot report a bad pointer: it finds out at the first upscale, in a log line, hours after the schedule was applied.
 
-It warns, and still admits, when a schedule overlaps an existing one.
+It warns, and still admits, when a schedule overlaps an existing one, when two date ranges overlap, or when a date range is over.
 
 The `LightsOutSchedule` validator also requires `namespaceSelector` or `namespaces`. The `LightsOutNamespaceSchedule` validator drops that check, because the owning namespace is implicit. It warns instead when a cluster-wide schedule already targets the same namespace, whether by name or by label.
 
