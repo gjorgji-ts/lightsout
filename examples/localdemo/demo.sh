@@ -93,7 +93,7 @@ cmd_up() {
     check_prerequisites
 
     # Create Kind cluster
-    if kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
+    if grep -qx "${CLUSTER_NAME}" <<<"$(kind get clusters 2>/dev/null)"; then
         warn "Kind cluster '${CLUSTER_NAME}' already exists, skipping creation."
     else
         log "Creating Kind cluster '${CLUSTER_NAME}'..."
