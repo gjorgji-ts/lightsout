@@ -244,9 +244,9 @@ spec:
                   type: object
                 type: array
               downscale:
-                description: Downscale is the cron expression for when to scale workloads
-                  down.
-                minLength: 1
+                description: |-
+                  Downscale is the cron expression for when to scale workloads down. Set it
+                  together with Upscale.
                 type: string
               downscaleRateLimit:
                 description: |-
@@ -442,18 +442,55 @@ spec:
                   resources. Workloads that the schedule scaled down before stay down. When
                   Rehearsal goes back to false, the next reconcile applies the schedule.
                 type: boolean
+              shifts:
+                description: |-
+                  Shifts lists windows in which the schedule is up. The schedule is up when
+                  at least one shift is up. Use Shifts in place of Upscale and Downscale, for
+                  example for weekday nights and a different weekend window.
+                items:
+                  description: Shift is a named window between an upscale and a downscale
+                    cron expression.
+                  properties:
+                    downscale:
+                      description: Downscale is the cron expression for the end of
+                        the shift.
+                      minLength: 1
+                      type: string
+                    name:
+                      description: Name identifies the shift, for example "weekdays".
+                      maxLength: 63
+                      minLength: 1
+                      type: string
+                    upscale:
+                      description: Upscale is the cron expression for the start of
+                        the shift.
+                      minLength: 1
+                      type: string
+                  required:
+                  - downscale
+                  - name
+                  - upscale
+                  type: object
+                maxItems: 20
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               suspend:
                 default: false
                 description: Suspend pauses all scaling operations when true.
                 type: boolean
               timezone:
                 default: UTC
-                description: Timezone is the IANA timezone for interpreting cron expressions.
+                description: |-
+                  Timezone is the IANA timezone for interpreting cron expressions. A cron time
+                  that falls in a skipped daylight saving hour fires at the end of that hour.
+                  A cron time in a repeated hour fires once, in the second pass.
                 type: string
               upscale:
-                description: Upscale is the cron expression for when to scale workloads
-                  up.
-                minLength: 1
+                description: |-
+                  Upscale is the cron expression for when to scale workloads up. Set Upscale
+                  and Downscale, or set Shifts, but not both.
                 type: string
               upscaleRateLimit:
                 description: |-
@@ -484,9 +521,6 @@ spec:
                   - CronJob
                   type: string
                 type: array
-            required:
-            - downscale
-            - upscale
             type: object
           status:
             description: LightsOutNamespaceScheduleStatus defines the observed state

@@ -36,6 +36,9 @@ type PeriodResult struct {
 	// DateRange names the spec.lightsOn or spec.lightsOff range that sets State,
 	// such as "lightsOff/new-year". It is empty when the cron sets State.
 	DateRange string
+	// Shift names the spec.shifts entry that keeps State up. It is empty when no
+	// shift is up, when a date range sets State, or for a schedule without shifts.
+	Shift string
 }
 
 // cachedPeriod stores a cached period result with its validity window.
@@ -195,14 +198,12 @@ func CalculatePeriod(upscaleCron, downscaleCron, timezone string, now time.Time)
 		return nil, fmt.Errorf("invalid timezone %q: %w", timezone, err)
 	}
 
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-
-	upscaleSched, err := parser.Parse(upscaleCron)
+	upscaleSched, err := parseSchedule(upscaleCron, loc)
 	if err != nil {
 		return nil, fmt.Errorf("invalid upscale cron %q: %w", upscaleCron, err)
 	}
 
-	downscaleSched, err := parser.Parse(downscaleCron)
+	downscaleSched, err := parseSchedule(downscaleCron, loc)
 	if err != nil {
 		return nil, fmt.Errorf("invalid downscale cron %q: %w", downscaleCron, err)
 	}
@@ -237,6 +238,62 @@ func CalculatePeriod(upscaleCron, downscaleCron, timezone string, now time.Time)
 	setCachedPeriod(cacheKey, result)
 
 	return result, nil
+}
+
+// parseSchedule parses expr as a cron expression on the wall clock of loc.
+func parseSchedule(expr string, loc *time.Location) (cron.Schedule, error) {
+	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+	sched, err := parser.Parse(expr)
+	if err != nil {
+		return nil, err
+	}
+	// A CRON_TZ= prefix sets its own location. Keep robfig/cron behavior for it.
+	if spec, ok := sched.(*cron.SpecSchedule); ok && spec.Location != time.Local {
+		return sched, nil
+	}
+	return wallSchedule{sched: sched, loc: loc}, nil
+}
+
+// wallSchedule runs a cron schedule on the wall clock of loc. robfig/cron skips a
+// fire in a skipped daylight saving hour and fires twice in a repeated hour.
+// wallSchedule fires at the end of a skipped hour and once in a repeated hour.
+type wallSchedule struct {
+	sched cron.Schedule
+	loc   *time.Location
+}
+
+// Next returns the first fire after t, or the zero time if the cron has none.
+func (s wallSchedule) Next(t time.Time) time.Time {
+	l := t.In(s.loc)
+	// Cron runs on UTC wall time: UTC has no daylight saving, so no fire is lost or repeated.
+	w := time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), l.Nanosecond(), time.UTC)
+	for {
+		w = s.sched.Next(w)
+		if w.IsZero() {
+			return w
+		}
+		// Repeated hour maps to its second pass. A fire there can map to before t, so try the next one.
+		if r := s.instant(w); r.After(t) {
+			return r
+		}
+	}
+}
+
+// instant returns the instant of wall time w in loc. A wall time in a skipped hour
+// maps to the end of that hour.
+func (s wallSchedule) instant(w time.Time) time.Time {
+	r := time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), s.loc)
+	rw := time.Date(r.Year(), r.Month(), r.Day(), r.Hour(), r.Minute(), r.Second(), r.Nanosecond(), time.UTC)
+	if rw.Equal(w) {
+		return r
+	}
+	// Skipped hour: Go moves r out of the gap by the size of the gap. The zone after
+	// the gap starts at the gap end. Map there, not to r, so fires keep their order.
+	start, end := r.ZoneBounds()
+	if rw.After(w) {
+		return start
+	}
+	return end
 }
 
 // findLastOccurrence finds the most recent time the schedule would have triggered

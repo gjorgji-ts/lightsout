@@ -25,7 +25,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 
 ## Features
 
-- **Cron scheduling** with IANA timezone support, plus date ranges for holidays and release weeks
+- **Cron scheduling** with IANA timezone support, several shifts per schedule, and date ranges for holidays and release weeks
 - **Deployments, StatefulSets and CronJobs** scaled to zero or suspended, and restored to the exact values they held
 - **Operator-managed datastores** hibernated through their own custom resources, with applications held back until the data layer is ready
 - **HPA-aware** disables HPA scale-up during the downscale so the autoscaler cannot undo it
@@ -86,7 +86,7 @@ The controller watches two custom resource types:
 - **`LightsOutSchedule`** is cluster-scoped, for a platform team that sets cost policy across many namespaces. It targets namespaces by label selector or by name.
 - **`LightsOutNamespaceSchedule`** is namespace-scoped, for a team that wants its own hours. A cluster-wide schedule skips any namespace that holds one.
 
-On each reconcile the controller reads the two cron expressions and decides whether the current time falls in the up period or the down period. It then finds the target namespaces and workloads. It records the original replica count in an annotation, so the upscale restores the exact value rather than a guess.
+On each reconcile the controller reads the cron expressions and decides whether the current time falls in the up period or the down period. It then finds the target namespaces and workloads. It records the original replica count in an annotation, so the upscale restores the exact value rather than a guess.
 
 For the internals, see [Architecture](docs/architecture.md).
 
@@ -96,8 +96,9 @@ For the internals, see [Architecture](docs/architecture.md).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `upscale` | string | Yes | Cron expression for the upscale |
-| `downscale` | string | Yes | Cron expression for the downscale |
+| `upscale` | string | Yes, without `shifts` | Cron expression for the upscale |
+| `downscale` | string | Yes, without `shifts` | Cron expression for the downscale |
+| `shifts` | []Shift | No | Named upscale and downscale pairs, in place of `upscale` and `downscale` ([details](#shifts)) |
 | `timezone` | string | No | IANA timezone (default: `UTC`) |
 | `lightsOff` | []DateRange | No | Date ranges that keep the schedule down ([details](#date-ranges)) |
 | `lightsOn` | []DateRange | No | Date ranges that keep the schedule up, over `lightsOff` |
@@ -118,6 +119,8 @@ For the internals, see [Architecture](docs/architecture.md).
 | `customResourceWarmupTimeout` | Duration | No | Caps the upscale readiness wait (default: `10m`) |
 
 Set at least one of `namespaceSelector` or `namespaces`.
+
+Cron times follow `timezone`. A cron time in a skipped daylight saving hour fires at the end of that hour. A cron time in a repeated hour fires once.
 
 ### `LightsOutNamespaceSchedule`, namespace-scoped
 
@@ -177,6 +180,26 @@ metadata:
 * `status.overrides` lists each active hold with its end time.
 
 A workload hold wins over a namespace hold. `always-on` wins over both.
+
+### Shifts
+
+To give a schedule more than one window, use `shifts` in place of `upscale` and `downscale`:
+
+```yaml
+spec:
+  timezone: "Europe/Berlin"
+  shifts:
+    - name: weekdays
+      upscale: "0 8 * * 1-5"
+      downscale: "0 20 * * 1-5"
+    - name: saturday-batch
+      upscale: "0 10 * * 6"
+      downscale: "0 14 * * 6"
+```
+
+* The schedule is up when at least one shift is up. Shifts can overlap.
+* Set `shifts` or `upscale` and `downscale`. The webhook rejects a schedule with both or with neither.
+* Date ranges and holds go on top of the shifts, as they do on top of `upscale` and `downscale`.
 
 ### Date ranges
 

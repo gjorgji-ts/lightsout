@@ -20,8 +20,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/robfig/cron/v3"
-
 	lightsoutv1alpha1 "github.com/gjorgji-ts/lightsout/api/v1alpha1"
 	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
@@ -30,46 +28,15 @@ const (
 	stateUp   = string(lightsoutv1alpha1.ScheduleStateUp)
 	stateDown = string(lightsoutv1alpha1.ScheduleStateDown)
 
-	// maxDateRangeSteps bounds the walk to the next transitions. A minute cron needs one
+	// maxPeriodSteps bounds the walk to the next transitions. A minute cron needs one
 	// step per fire, so this covers about a week of it.
-	maxDateRangeSteps = 10000
+	maxPeriodSteps = 10000
 )
 
 // timeRange is a parsed DateRange. It contains from and ends just before to.
 type timeRange struct {
 	name     string
 	from, to time.Time
-}
-
-// schedulePeriod returns the period of core at now. It takes the cron period from
-// CalculatePeriod and puts spec.lightsOn and spec.lightsOff on top of it.
-func schedulePeriod(core *lightsoutv1alpha1.LightsOutScheduleCore, timezone string, now time.Time) (*PeriodResult, error) {
-	base, err := CalculatePeriod(core.Upscale, core.Downscale, timezone, now)
-	if err != nil {
-		return nil, err
-	}
-	if len(core.LightsOff) == 0 && len(core.LightsOn) == 0 {
-		return base, nil
-	}
-
-	loc, err := time.LoadLocation(timezone)
-	if err != nil {
-		return nil, fmt.Errorf("invalid timezone %q: %w", timezone, err)
-	}
-	on, err := parseDateRanges("lightsOn", core.LightsOn, loc)
-	if err != nil {
-		return nil, err
-	}
-	off, err := parseDateRanges("lightsOff", core.LightsOff, loc)
-	if err != nil {
-		return nil, err
-	}
-	// CalculatePeriod parsed both crons already, so these cannot fail.
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	upSched, _ := parser.Parse(core.Upscale)
-	downSched, _ := parser.Parse(core.Downscale)
-
-	return overlayDateRanges(base, upSched, downSched, on, off, now.In(loc)), nil
 }
 
 // parseDateRanges reads each range in loc. field names the spec list in errors.
@@ -90,66 +57,6 @@ func parseDateRanges(field string, ranges []lightsoutv1alpha1.DateRange, loc *ti
 		parsed = append(parsed, timeRange{name: r.Name, from: from, to: to})
 	}
 	return parsed, nil
-}
-
-// overlayDateRanges returns a copy of base with the ranges applied. base comes from the
-// period cache, so it must not change.
-//
-// The next transitions come from a forward walk over cron fires and range edges. The
-// state can change only at those points. Never call CalculatePeriod at a future time
-// for this: its cache key has no time, so the future result would replace the current one.
-func overlayDateRanges(base *PeriodResult, upSched, downSched cron.Schedule, on, off []timeRange, now time.Time) *PeriodResult {
-	result := *base
-	result.State, result.DateRange = rangeState(on, off, base.State, now)
-	result.NextUpscale, result.NextDownscale = time.Time{}, time.Time{}
-
-	cronState, state, t := base.State, result.State, now
-	nextUp, nextDown := upSched.Next(now), downSched.Next(now)
-	for range maxDateRangeSteps {
-		next := earliest(nextUp, nextDown, nextRangeEdge(on, off, t))
-		if next.IsZero() {
-			break
-		}
-		t = next
-		// Same tie rule as CalculatePeriod: both crons at one time means Down.
-		switch {
-		case t.Equal(nextDown):
-			cronState = stateDown
-		case t.Equal(nextUp):
-			cronState = stateUp
-		}
-		if t.Equal(nextUp) {
-			nextUp = upSched.Next(t)
-		}
-		if t.Equal(nextDown) {
-			nextDown = downSched.Next(t)
-		}
-
-		s, _ := rangeState(on, off, cronState, t)
-		if s == state {
-			continue
-		}
-		state = s
-		if s == stateUp && result.NextUpscale.IsZero() {
-			result.NextUpscale = t
-		}
-		if s == stateDown && result.NextDownscale.IsZero() {
-			result.NextDownscale = t
-		}
-		if !result.NextUpscale.IsZero() && !result.NextDownscale.IsZero() {
-			return &result
-		}
-	}
-
-	// Step cap hit: use last walked point. It is before the real transition, so the
-	// schedule reconciles early, never late.
-	if result.NextUpscale.IsZero() {
-		result.NextUpscale = t
-	}
-	if result.NextDownscale.IsZero() {
-		result.NextDownscale = t
-	}
-	return &result
 }
 
 // rangeState returns the state at t and the range that sets it, such as

@@ -242,21 +242,7 @@ func IsEmptyLabelSelector(selector *metav1.LabelSelector) bool {
 func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 	var allErrs field.ErrorList
 
-	if err := validateCronExpression(core.Upscale); err != nil {
-		allErrs = append(allErrs, field.Invalid(
-			field.NewPath("spec", "upscale"),
-			core.Upscale,
-			fmt.Sprintf("invalid cron expression: %v", err),
-		))
-	}
-
-	if err := validateCronExpression(core.Downscale); err != nil {
-		allErrs = append(allErrs, field.Invalid(
-			field.NewPath("spec", "downscale"),
-			core.Downscale,
-			fmt.Sprintf("invalid cron expression: %v", err),
-		))
-	}
+	allErrs = append(allErrs, validateCrons(core)...)
 
 	if core.Timezone != "" {
 		if _, err := time.LoadLocation(core.Timezone); err != nil {

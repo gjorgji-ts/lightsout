@@ -6,7 +6,7 @@ set -euxo pipefail
 # devcontainer.json pins Docker-in-Docker and Kind.
 KUBECTL_VERSION=v1.37.4
 KUBEBUILDER_VERSION=v4.16.0
-PREK_VERSION=v0.6.1
+PREK_VERSION=v0.6.2
 
 ARCH=$(go env GOARCH)
 

@@ -108,7 +108,9 @@ Both types carry a `lightsout.techsupport.mk/cleanup` finalizer. Deleting a sche
 
 It sizes its search window from the cron frequency, and caches the result until the next transition.
 
-`internal/controller/daterange.go` puts `spec.lightsOn` and `spec.lightsOff` on top of the cron result. It finds the next transitions with a forward walk over the cron times and the range edges. It does not cache its result.
+It reads each cron expression on the wall clock of the timezone. A time in a skipped daylight saving hour fires at the end of that hour, and a time in a repeated hour fires once.
+
+`internal/controller/shift.go` combines `spec.shifts`: the schedule is up when at least one shift is up. It then puts `spec.lightsOn` and `spec.lightsOff` on top. It finds the next transitions with a forward walk over the cron times and the range edges. It does not cache its result.
 
 ### Namespace discovery
 
@@ -264,7 +266,8 @@ The **mutating webhook** defaults `timezone` to `UTC`.
 
 The **validating webhook** rejects a schedule that carries:
 
-- An invalid cron expression in `upscale` or `downscale`
+- An invalid cron expression in `upscale`, `downscale` or a `shifts` entry
+- Both `shifts` and `upscale` or `downscale`, or neither
 - A timezone that is not a recognised IANA name
 - A rate limit with a batch size below 1, or a negative delay
 - An ArgoCD or FluxCD namespace that is not a valid DNS label

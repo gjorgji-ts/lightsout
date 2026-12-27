@@ -122,11 +122,13 @@ kubectl get certificates -l app.kubernetes.io/name=lightsout
 The webhooks reject these outright:
 
 - An invalid cron expression
+- Both `shifts` and `upscale` or `downscale`, or neither
 - An invalid timezone
 - A `LightsOutSchedule` with neither `namespaceSelector` nor `namespaces`
 - A rate limit with a batch size below 1, or a negative delay
 - An ArgoCD or FluxCD namespace that is not a valid DNS label
 - An `argoCD.warmupTimeout`, `fluxCD.warmupTimeout` or `customResourceWarmupTimeout` of zero or less
+- A `lightsOff` or `lightsOn` range with a time that does not parse, or a `to` that is not after `from`
 - A malformed JSON Pointer, or a missing value, in a `setFields` or `readyWhen` entry
 - A `customResources` entry that combines `delete` with `setFields` or `readyWhen`
 - A `customResources` entry that sets neither `setFields` nor `delete`, and so does nothing
@@ -135,6 +137,8 @@ These produce a warning and still apply:
 
 - Two schedules whose windows overlap
 - A cluster-wide schedule that targets a namespace already holding a `LightsOutNamespaceSchedule`
+- Two date ranges that overlap
+- A date range whose `to` is in the past
 
 The mutating webhook also defaults `timezone` to `UTC` when you omit it.
 

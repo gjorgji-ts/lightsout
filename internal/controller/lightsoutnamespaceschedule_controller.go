@@ -138,7 +138,8 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 		"namespaces", len(namespaces),
 		"nextUpscale", period.NextUpscale,
 		"nextDownscale", period.NextDownscale,
-		"dateRange", period.DateRange)
+		"dateRange", period.DateRange,
+		"shift", period.Shift)
 
 	periodUp := period.State == "Up"
 	scaleUp, flipped, overrides := namespaceHoldDirection(r.Recorder, &schedule, &ns, periodUp, now)
