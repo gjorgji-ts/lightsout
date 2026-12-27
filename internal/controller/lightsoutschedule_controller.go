@@ -154,7 +154,8 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		"namespaces", len(namespaces),
 		"nextUpscale", period.NextUpscale,
 		"nextDownscale", period.NextDownscale,
-		"dateRange", period.DateRange)
+		"dateRange", period.DateRange,
+		"shift", period.Shift)
 
 	var rateLimit *lightsoutv1alpha1.RateLimitConfig
 	if scaleUp {

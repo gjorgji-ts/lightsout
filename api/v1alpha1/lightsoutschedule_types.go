@@ -418,20 +418,50 @@ type DateRange struct {
 	To string `json:"to"`
 }
 
+// Shift is a named window between an upscale and a downscale cron expression.
+type Shift struct {
+	// Name identifies the shift, for example "weekdays".
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +required
+	Name string `json:"name"`
+
+	// Upscale is the cron expression for the start of the shift.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Upscale string `json:"upscale"`
+
+	// Downscale is the cron expression for the end of the shift.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Downscale string `json:"downscale"`
+}
+
 // LightsOutScheduleCore contains the shared scheduling fields used by both
 // LightsOutSchedule and LightsOutNamespaceSchedule.
 type LightsOutScheduleCore struct {
-	// Upscale is the cron expression for when to scale workloads up.
-	// +kubebuilder:validation:Required
-	// +kubebuilder:validation:MinLength=1
-	Upscale string `json:"upscale"`
+	// Upscale is the cron expression for when to scale workloads up. Set Upscale
+	// and Downscale, or set Shifts, but not both.
+	// +optional
+	Upscale string `json:"upscale,omitempty"`
 
-	// Downscale is the cron expression for when to scale workloads down.
-	// +kubebuilder:validation:Required
-	// +kubebuilder:validation:MinLength=1
-	Downscale string `json:"downscale"`
+	// Downscale is the cron expression for when to scale workloads down. Set it
+	// together with Upscale.
+	// +optional
+	Downscale string `json:"downscale,omitempty"`
 
-	// Timezone is the IANA timezone for interpreting cron expressions.
+	// Shifts lists windows in which the schedule is up. The schedule is up when
+	// at least one shift is up. Use Shifts in place of Upscale and Downscale, for
+	// example for weekday nights and a different weekend window.
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=20
+	// +optional
+	Shifts []Shift `json:"shifts,omitempty"`
+
+	// Timezone is the IANA timezone for interpreting cron expressions. A cron time
+	// that falls in a skipped daylight saving hour fires at the end of that hour.
+	// A cron time in a repeated hour fires once, in the second pass.
 	// +kubebuilder:default="UTC"
 	// +optional
 	Timezone string `json:"timezone,omitempty"`
