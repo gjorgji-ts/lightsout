@@ -33,6 +33,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 - **Namespace-scoped schedules** so a team can set its own hours, which take precedence over a cluster-wide schedule
 - **Night light** that keeps a small replica count running overnight, instead of zero
 - **Rehearsal** that shows what the next downscale would change, before it changes anything
+- **Last call** that sends a webhook notice before each downscale, with a command that keeps the namespaces on
 - **Holds** that keep a workload or namespace up or down until a set time, with one annotation
 - **Rate-limited scaling** in batches, to avoid an API spike on large clusters
 - **Sync wave ordering** so a database comes up before the applications that query it, read from the ArgoCD annotations your manifests already carry
@@ -107,6 +108,7 @@ For the internals, see [Architecture](docs/architecture.md).
 | `excludeNamespaces` | []string | No | Namespaces to leave alone |
 | `suspend` | bool | No | Pauses every operation (default: `false`) |
 | `rehearsal` | bool | No | Writes the plan of the next downscale to `status.rehearsal` and changes nothing (default: `false`) |
+| `lastCall` | LastCallConfig | No | Sends a webhook notice before each downscale ([details](#last-call)) |
 | `workloadTypes` | []string | No | Limits to `Deployment`, `StatefulSet` or `CronJob` |
 | `excludeLabels` | LabelSelector | No | Skips workloads carrying these labels |
 | `includeOwnedWorkloads` | bool | No | Scales workloads owned by another controller (default: `false`) |
@@ -262,6 +264,31 @@ kubectl get lightsoutschedule night -o jsonpath='{.status.rehearsal}'
 * The schedule computes the plan again every 5 minutes. A `Rehearsed` event shows when the plan changes.
 * Workloads that the schedule scaled down before stay down. Set `rehearsal: false` and the next reconcile applies the schedule.
 
+### Last call
+
+Set `lastCall` to warn people before the downscale. The schedule posts one notice to a webhook, `before` the downscale time:
+
+```yaml
+spec:
+  lastCall:
+    before: 15m
+    webhook:
+      format: slack                 # generic (default), slack or teams
+      secretRef:
+        name: lightsout-slack
+        namespace: lightsout-system # LightsOutSchedule only
+```
+
+```sh
+kubectl create secret generic lightsout-slack -n lightsout-system \
+  --from-literal=address=https://hooks.slack.com/services/T000/B000/XXXX
+```
+
+* The notice names the schedule, the namespaces and the downscale time. It holds a `kubectl annotate` command that sets `lights-on-until` to 2 hours past the downscale.
+* `generic` sends JSON fields plus a `text` line. `slack` suits a Slack incoming webhook. `teams` sends an Adaptive Card for a Teams Workflows webhook.
+* A `LightsOutNamespaceSchedule` reads the Secret from its own namespace and must leave `namespace` empty.
+* A failed notice gives a `LastCallFailed` event and `status.lastCall.result: Failed`. The downscale still runs on time, and the schedule does not retry.
+
 ### Operator-managed workloads
 
 LightsOut skips workloads that carry a controller owner reference, such as a StatefulSet built by a database operator. The owning controller reconciles the replica count straight back, so scaling one to zero starts a fight LightsOut loses. Worse, its own annotation then makes the next reconcile treat the workload as already scaled down.
@@ -353,6 +380,7 @@ LightsOut serves these Prometheus metrics on the metrics endpoint:
 | `lightsout_scaling_duration_seconds` | Histogram | Duration of scaling operations |
 | `lightsout_stuck_terminating_pods` | Gauge | Pods past their grace period after a downscale |
 | `lightsout_rehearsal_workloads` | Gauge | Workloads the next downscale would change, for a schedule in rehearsal |
+| `lightsout_lastcall_total` | Counter | Last call notices, by result (`sent` or `failed`) |
 | `lightsout_last_reconcile_timestamp_seconds` | Gauge | Unix timestamp of the last reconcile |
 
 On `lightsout_scaling_operations_total` and `lightsout_scaling_errors_total`, the `workload_type` label carries the kind. For a custom resource that is its own kind, such as `Cluster` or `RabbitmqCluster`, rather than `Deployment`, `StatefulSet` or `CronJob`.

@@ -167,10 +167,12 @@ func main() {
 		LeaderElectionID:       "249a88bc.techsupport.mk",
 		// Pods are read only while a namespace warms up, one namespace at a time.
 		// Caching them would open an informer over every pod in the cluster to serve
-		// a handful of reads, so this one type goes straight to the API server.
+		// a handful of reads, so they go straight to the API server. Secrets go the
+		// same way: a last call reads one Secret for each downscale, and a Secret
+		// informer would need list and watch on every Secret in the cluster.
 		Client: client.Options{
 			Cache: &client.CacheOptions{
-				DisableFor: []client.Object{&corev1.Pod{}},
+				DisableFor: []client.Object{&corev1.Pod{}, &corev1.Secret{}},
 			},
 		},
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily

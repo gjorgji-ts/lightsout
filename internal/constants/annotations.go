@@ -161,6 +161,21 @@ const (
 	// EventActionRehearse is the Kubernetes event action string for a rehearsal.
 	EventActionRehearse = "Rehearse"
 
+	// EventReasonLastCallSent is the Kubernetes event reason string when the schedule
+	// sent its last call before a downscale.
+	EventReasonLastCallSent = "LastCallSent"
+
+	// EventReasonLastCallFailed is the Kubernetes event reason string when the schedule
+	// could not send its last call. The downscale still runs on time.
+	EventReasonLastCallFailed = "LastCallFailed"
+
+	// EventActionLastCall is the Kubernetes event action string for the last call.
+	EventActionLastCall = "LastCall"
+
+	// LastCallAddressKey is the key of the webhook URL in the Secret that
+	// spec.lastCall.webhook.secretRef names.
+	LastCallAddressKey = "address"
+
 	// EventActionCleanup is the Kubernetes event action string for the deletion cleanup.
 	EventActionCleanup = "Cleanup"
 

@@ -59,6 +59,7 @@ type LightsOutScheduleReconciler struct {
 // +kubebuilder:rbac:groups=lightsout.techsupport.mk,resources=lightsoutschedules/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;update;patch
 // +kubebuilder:rbac:groups=batch,resources=cronjobs,verbs=get;list;watch;update;patch
@@ -240,6 +241,8 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		}
 	}
 	schedule.Status.WaveProgress = scaleResult.waveProgress
+	var lastCallOpens time.Time
+	schedule.Status.LastCall, lastCallOpens = r.lastCall(ctx, &schedule, managedNamespaces, holds, period, now)
 
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
@@ -289,6 +292,7 @@ func (r *LightsOutScheduleReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	requeueAfter := calculateRequeueAfter(period, scaleUp, scaleResult, rateLimit, stillWarmingUp, now)
 	requeueAfter = applyTerminationRequeue(requeueAfter, termination, !scaleUp && scaleResult.totalProcessed > 0)
 	requeueAfter = heldRequeue(requeueAfter, held, heldWarmingUp, overrides, now)
+	requeueAfter = lastCallRequeue(requeueAfter, lastCallOpens, now)
 
 	logger.Info("Completed reconcile", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
@@ -404,6 +408,34 @@ func (r *LightsOutScheduleReconciler) targetNamespaces(
 		return nil, nil, nil, fmt.Errorf("reading namespace holds: %w", err)
 	}
 	return targets, alwaysOn, holds, nil
+}
+
+// lastCall sends the last call of the next downscale when it is due. See lastCall in
+// lastcall.go.
+func (r *LightsOutScheduleReconciler) lastCall(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutSchedule,
+	namespaces []string,
+	holds map[string]hold,
+	period *PeriodResult,
+	now time.Time,
+) (*lightsoutv1alpha1.LastCallStatus, time.Time) {
+	in := lastCallInput{
+		ScheduleObj:   schedule,
+		Kind:          "LightsOutSchedule",
+		ScheduleName:  schedule.Name,
+		MetricLabel:   schedule.Name,
+		Config:        schedule.Spec.LastCall,
+		Status:        schedule.Status.LastCall,
+		Namespaces:    downscaleNamespaces(namespaces, holds, period.NextDownscale),
+		ScaleUp:       period.State == "Up",
+		NextDownscale: period.NextDownscale,
+		Now:           now,
+	}
+	if in.Config != nil {
+		in.SecretNamespace = in.Config.Webhook.SecretRef.Namespace
+	}
+	return lastCall(ctx, r.Client, r.Recorder, in)
 }
 
 // heldRequeue shortens requeueAfter for the held pass. A held pass that is still

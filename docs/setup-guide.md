@@ -129,6 +129,8 @@ The webhooks reject these outright:
 - An ArgoCD or FluxCD namespace that is not a valid DNS label
 - An `argoCD.warmupTimeout`, `fluxCD.warmupTimeout` or `customResourceWarmupTimeout` of zero or less
 - A `lightsOff` or `lightsOn` range with a time that does not parse, or a `to` that is not after `from`
+- A `lastCall.before` of zero or less, or over 24 hours
+- A `lastCall` Secret namespace missing on a `LightsOutSchedule`, or set on a `LightsOutNamespaceSchedule`
 - A malformed JSON Pointer, or a missing value, in a `setFields` or `readyWhen` entry
 - A `customResources` entry that combines `delete` with `setFields` or `readyWhen`
 - A `customResources` entry that sets neither `setFields` nor `delete`, and so does nothing

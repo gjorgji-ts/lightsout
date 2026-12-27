@@ -51,6 +51,13 @@ rules:
       - get
       - list
       - watch
+  # Secrets, read one at a time for the spec.lastCall webhook URL
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
   # Deployments and StatefulSets
   - apiGroups:
       - apps

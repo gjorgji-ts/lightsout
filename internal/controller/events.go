@@ -18,6 +18,7 @@ package controller
 
 import (
 	"fmt"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -125,4 +126,20 @@ func recordAlwaysOnNamespaceEvents(recorder events.EventRecorder, scheduleObj ru
 		recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonAlwaysOn, constants.EventActionSkip,
 			"Namespace %q left running: the %s annotation is set", ns, constants.AlwaysOnAnnotation)
 	}
+}
+
+// recordLastCallEvent emits LastCallSent on the schedule, or LastCallFailed when err is
+// not nil. It is a no-op when recorder is nil.
+func recordLastCallEvent(recorder events.EventRecorder, scheduleObj runtime.Object, notice lastCallNotice, err error) {
+	if recorder == nil {
+		return
+	}
+	downscale := notice.DownscaleTime.UTC().Format(time.RFC3339)
+	if err != nil {
+		recorder.Eventf(scheduleObj, nil, corev1.EventTypeWarning, constants.EventReasonLastCallFailed, constants.EventActionLastCall,
+			"Could not send last call for the downscale at %s: %v", downscale, err)
+		return
+	}
+	recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonLastCallSent, constants.EventActionLastCall,
+		"Sent last call for the downscale at %s to %d namespace(s)", downscale, len(notice.Namespaces))
 }

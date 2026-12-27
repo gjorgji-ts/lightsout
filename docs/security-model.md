@@ -14,6 +14,7 @@ The controller needs cluster-wide permissions to modify workloads. That is delib
 | HorizontalPodAutoscalers | autoscaling | get, list, watch, update, patch | Disable HPA scale-up for the window, then restore it |
 | Namespaces | core | get, list, watch | Resolve namespace selectors |
 | Pods | core | get, list, watch | Check readiness during warmup, and find pods still terminating after a downscale |
+| Secrets | core | get | Read the `lastCall` webhook URL. The controller reads one Secret at a time and caches none. |
 | Events | core, events.k8s.io | create, patch | Record scaling events. controller-runtime uses `events.k8s.io` on current clusters. |
 | LightsOutSchedules | lightsout.techsupport.mk | get, list, watch, create, update, patch, delete | Manage cluster-scoped schedules |
 | LightsOutNamespaceSchedules | lightsout.techsupport.mk | get, list, watch, create, update, patch, delete | Manage namespace-scoped schedules, and let the cluster-wide controller apply precedence |
@@ -42,6 +43,8 @@ The operator `ClusterRole` covers the controller alone. For a developer to creat
 - With the FluxCD integration on, it can set `spec.suspend` on any Kustomization and HelmRelease.
 - A schedule with too wide a selector can scale down production workloads.
 - Stolen controller credentials can take services down on a schedule that looks legitimate.
+- The controller can read any Secret on the cluster. It reads only the Secret that a `lastCall` names.
+- A `lastCall` makes the controller send a POST request to the URL in the Secret. A namespace schedule owner can point it at any address that the controller pod can reach.
 
 ## Mitigations
 
@@ -51,7 +54,8 @@ The operator `ClusterRole` covers the controller alone. For a developer to creat
 - Restrict who can create a cluster-scoped schedule. See `config/rbac/lightsoutschedule_editor_role.yaml`.
 - Control per namespace who can create a `LightsOutNamespaceSchedule`, through a `Role` and `RoleBinding`.
 - Watch the controller logs and the Kubernetes events for scaling you did not expect.
-- Run the admission webhooks, so an invalid schedule never reaches the cluster.
+- Run the admission webhooks, so an invalid schedule never reaches the cluster. The webhook also stops a namespace schedule from naming a Secret in another namespace.
+- Limit the controller's egress with a NetworkPolicy when namespace schedule owners can set `lastCall`.
 
 ## Practices worth following
 

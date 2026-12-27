@@ -255,6 +255,7 @@ func ValidateScheduleCore(core *lightsoutv1alpha1.LightsOutScheduleCore) error {
 	}
 
 	allErrs = append(allErrs, validateDateRanges(core)...)
+	allErrs = append(allErrs, validateLastCall(core.LastCall)...)
 	allErrs = append(allErrs, ValidateRateLimit(core.UpscaleRateLimit, "upscaleRateLimit")...)
 	allErrs = append(allErrs, ValidateRateLimit(core.DownscaleRateLimit, "downscaleRateLimit")...)
 
@@ -311,6 +312,7 @@ func ValidateScheduleSpec(schedule *lightsoutv1alpha1.LightsOutSchedule) error {
 			"at least one of namespaceSelector or namespaces must be specified",
 		))
 	}
+	allErrs = append(allErrs, validateLastCallSecretNamespace(schedule.Spec.LastCall, true)...)
 
 	if len(allErrs) == 0 {
 		return nil

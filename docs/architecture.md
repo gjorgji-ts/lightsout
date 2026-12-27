@@ -92,6 +92,7 @@ Two reconcilers run in the same process.
 - Runs the optional custom resource, ArgoCD and FluxCD steps, in the order each section below describes
 - Hands the workloads to the scaler, with rate limiting when configured
 - Leaves the `nightLight` count, or the `night-light` annotation value, on each Deployment and StatefulSet it scales down
+- Sends the `lastCall` notice when the next downscale is less than `before` away, once for each downscale. A failed notice never stops the reconcile.
 - Writes the status and conditions
 - Requeues for the next transition, or sooner when a batch limit stopped it early or a hold ends
 
@@ -273,6 +274,8 @@ The **validating webhook** rejects a schedule that carries:
 - An ArgoCD or FluxCD namespace that is not a valid DNS label
 - An `argoCD.warmupTimeout`, `fluxCD.warmupTimeout` or `customResourceWarmupTimeout` of zero or less
 - A `lightsOff` or `lightsOn` range with a time that does not parse, or a `to` that is not after `from`
+- A `lastCall.before` of zero or less, or over 24 hours
+- A `lastCall` Secret namespace missing on a `LightsOutSchedule`, or set on a `LightsOutNamespaceSchedule`
 - A malformed JSON Pointer, or a missing value, in a `setFields` or `readyWhen` entry
 - A `customResources` entry that combines `delete` with `setFields` or `readyWhen`
 - A `customResources` entry that sets neither `setFields` nor `delete`, and so does nothing
