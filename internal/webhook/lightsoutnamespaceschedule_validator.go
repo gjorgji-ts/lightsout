@@ -19,6 +19,7 @@ package webhook
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -89,7 +90,7 @@ func validateNamespaceScheduleSpec(schedule *lightsoutv1alpha1.LightsOutNamespac
 	if err := ValidateScheduleCore(&schedule.Spec.LightsOutScheduleCore); err != nil {
 		return err
 	}
-	if errs := validateLastCallSecretNamespace(schedule.Spec.LastCall, false); len(errs) > 0 {
+	if errs := validateLastCallSecretNamespace(schedule.Spec.LastCall, false, os.Getenv(constants.PodNamespaceEnv)); len(errs) > 0 {
 		return errs.ToAggregate()
 	}
 	return nil

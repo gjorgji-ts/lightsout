@@ -161,6 +161,22 @@ func TestLastCallBody(t *testing.T) {
 	if notice.Command != wantCommand {
 		t.Fatalf("keepOnCommand() = %q, want %q", notice.Command, wantCommand)
 	}
+	wantHeadline := "Last call: 2 namespaces go dark at 2026-03-10 18:35 UTC"
+	if got := notice.headline(); got != wantHeadline {
+		t.Fatalf("headline() = %q, want %q", got, wantHeadline)
+	}
+	wantKeepOn := "To keep them on until 2026-03-10 20:35 UTC, run:"
+	if got := notice.keepOnLine(); got != wantKeepOn {
+		t.Fatalf("keepOnLine() = %q, want %q", got, wantKeepOn)
+	}
+	single := notice
+	single.Namespaces = []string{"dev"}
+	if got := single.headline(); got != "Last call: 1 namespace goes dark at 2026-03-10 18:35 UTC" {
+		t.Errorf("headline() for one namespace = %q, want the singular form", got)
+	}
+	if got := single.keepOnLine(); !strings.HasPrefix(got, "To keep it on") {
+		t.Errorf("keepOnLine() for one namespace = %q, want \"To keep it on\"", got)
+	}
 
 	tests := []struct {
 		format lightsoutv1alpha1.LastCallFormat
@@ -170,14 +186,19 @@ func TestLastCallBody(t *testing.T) {
 			if body["schedule"] != "nightly" || body["command"] != wantCommand || body["downscaleTime"] != "2026-03-10T18:35:00Z" {
 				t.Errorf("generic body = %v, want schedule, command and downscaleTime", body)
 			}
-			if _, ok := body["text"].(string); !ok {
-				t.Errorf("generic body has no text field: %v", body)
+			if text, _ := body["text"].(string); !strings.HasPrefix(text, wantHeadline+". "+wantKeepOn) {
+				t.Errorf("generic text = %q, want the headline and the keep-on line", text)
 			}
 		}},
 		{format: lightsoutv1alpha1.LastCallFormatSlack, check: func(t *testing.T, body map[string]any) {
 			text, _ := body["text"].(string)
-			if len(body) != 1 || !strings.Contains(text, "`"+wantCommand+"`") {
-				t.Errorf("slack body = %v, want only text with the command in a code span", body)
+			if len(body) != 1 || !strings.Contains(text, "```"+wantCommand+"```") {
+				t.Errorf("slack body = %v, want only text with the command in a code block", body)
+			}
+			for _, want := range []string{"*" + wantHeadline + "*", "`nightly` (LightsOutSchedule)", "`dev`, `qa`", wantKeepOn} {
+				if !strings.Contains(text, want) {
+					t.Errorf("slack text = %q, want it to contain %q", text, want)
+				}
 			}
 		}},
 		{format: lightsoutv1alpha1.LastCallFormatTeams, check: func(t *testing.T, body map[string]any) {
@@ -188,6 +209,23 @@ func TestLastCallBody(t *testing.T) {
 			card, _ := attachments[0].(map[string]any)
 			if card["contentType"] != "application/vnd.microsoft.card.adaptive" {
 				t.Errorf("teams contentType = %v, want the Adaptive Card type", card["contentType"])
+			}
+			content, _ := card["content"].(map[string]any)
+			elements, _ := content["body"].([]any)
+			if len(elements) != 4 {
+				t.Fatalf("teams card has %d elements, want 4 (heading, facts, keep-on line, command)", len(elements))
+			}
+			heading, _ := elements[0].(map[string]any)
+			if text, _ := heading["text"].(string); !strings.HasSuffix(text, wantHeadline) || heading["weight"] != "Bolder" {
+				t.Errorf("teams heading = %v, want bold %q", heading, wantHeadline)
+			}
+			facts, _ := elements[1].(map[string]any)
+			if facts["type"] != "FactSet" {
+				t.Errorf("teams element 1 = %v, want a FactSet", facts)
+			}
+			command, _ := elements[3].(map[string]any)
+			if command["text"] != wantCommand || command["fontType"] != "Monospace" {
+				t.Errorf("teams command = %v, want %q in Monospace", command, wantCommand)
 			}
 		}},
 	}
@@ -374,6 +412,36 @@ func TestNamespaceScheduleReconcile_LastCall(t *testing.T) {
 			}
 			if n := len(rcv.received()); n != tt.wantRequests {
 				t.Errorf("receiver got %d requests, want %d", n, tt.wantRequests)
+			}
+		})
+	}
+}
+
+func TestNamespaceScheduleSecretNamespace(t *testing.T) {
+	t.Setenv(constants.PodNamespaceEnv, "lightsout-system")
+	schedule := func(secretNamespace string) *lightsoutv1alpha1.LightsOutNamespaceSchedule {
+		return &lightsoutv1alpha1.LightsOutNamespaceSchedule{
+			ObjectMeta: metav1.ObjectMeta{Name: "nightly", Namespace: "team-a"},
+			Spec: lightsoutv1alpha1.LightsOutNamespaceScheduleSpec{LightsOutScheduleCore: lightsoutv1alpha1.LightsOutScheduleCore{
+				LastCall: &lightsoutv1alpha1.LastCallConfig{Webhook: lightsoutv1alpha1.LastCallWebhook{
+					SecretRef: lightsoutv1alpha1.LastCallSecretRef{Name: "hook", Namespace: secretNamespace},
+				}},
+			}},
+		}
+	}
+	tests := []struct {
+		name            string
+		secretNamespace string
+		want            string
+	}{
+		{name: "empty reads own namespace", want: "team-a"},
+		{name: "operator namespace", secretNamespace: "lightsout-system", want: "lightsout-system"},
+		{name: "another team falls back to own namespace", secretNamespace: "team-b", want: "team-a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := namespaceScheduleSecretNamespace(schedule(tt.secretNamespace)); got != tt.want {
+				t.Errorf("namespaceScheduleSecretNamespace() = %q, want %q", got, tt.want)
 			}
 		})
 	}

@@ -37,11 +37,11 @@ var _ = Describe("Shifts", Ordered, func() {
 		closedShift = `
     - name: closed
       upscale: "0 0 31 12 *"
-      downscale: "0 0 1 1 *"`
+      downscale: "1 0 31 12 *"`
 		// Up all year.
 		openShift = `
     - name: open
-      upscale: "0 0 1 1 *"
+      upscale: "1 0 31 12 *"
       downscale: "0 0 31 12 *"`
 	)
 

@@ -176,6 +176,10 @@ const (
 	// spec.lastCall.webhook.secretRef names.
 	LastCallAddressKey = "address"
 
+	// PodNamespaceEnv is the environment variable that holds the namespace the operator
+	// runs in. The manifests set it from the downward API.
+	PodNamespaceEnv = "POD_NAMESPACE"
+
 	// EventActionCleanup is the Kubernetes event action string for the deletion cleanup.
 	EventActionCleanup = "Cleanup"
 

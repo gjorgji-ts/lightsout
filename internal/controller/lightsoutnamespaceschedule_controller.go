@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -287,7 +288,7 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 }
 
 // lastCall sends the last call of the next downscale when it is due. The Secret lives
-// in the schedule's namespace. See lastCall in lastcall.go.
+// in the schedule's namespace or in the operator namespace. See lastCall in lastcall.go.
 func (r *LightsOutNamespaceScheduleReconciler) lastCall(
 	ctx context.Context,
 	schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule,
@@ -307,12 +308,25 @@ func (r *LightsOutNamespaceScheduleReconciler) lastCall(
 		MetricLabel:       schedule.Namespace + "/" + schedule.Name,
 		Config:            schedule.Spec.LastCall,
 		Status:            schedule.Status.LastCall,
-		SecretNamespace:   schedule.Namespace,
+		SecretNamespace:   namespaceScheduleSecretNamespace(schedule),
 		Namespaces:        downscaleNamespaces([]string{schedule.Namespace}, holds, period.NextDownscale),
 		ScaleUp:           period.State == "Up",
 		NextDownscale:     period.NextDownscale,
 		Now:               now,
 	})
+}
+
+// namespaceScheduleSecretNamespace returns the namespace of the last call Secret: the
+// operator namespace when secretRef names it, else the schedule's own namespace. The
+// webhook rejects any other value. The fallback keeps a schedule that bypassed the
+// webhook away from the Secrets of other teams.
+func namespaceScheduleSecretNamespace(schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) string {
+	if cfg := schedule.Spec.LastCall; cfg != nil {
+		if ns := cfg.Webhook.SecretRef.Namespace; ns != "" && ns == os.Getenv(constants.PodNamespaceEnv) {
+			return ns
+		}
+	}
+	return schedule.Namespace
 }
 
 // keepNamespaceOn handles a schedule whose namespace carries the always-on annotation.

@@ -17,6 +17,8 @@ limitations under the License.
 package webhook
 
 import (
+	"fmt"
+
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	lightsoutv1alpha1 "github.com/gjorgji-ts/lightsout/api/v1alpha1"
@@ -41,9 +43,9 @@ func validateLastCall(cfg *lightsoutv1alpha1.LastCallConfig) field.ErrorList {
 
 // validateLastCallSecretNamespace checks spec.lastCall.webhook.secretRef.namespace. A
 // LightsOutSchedule has no namespace of its own, so it must name one. A
-// LightsOutNamespaceSchedule must not, so its owner cannot read a Secret in another
-// namespace through the operator.
-func validateLastCallSecretNamespace(cfg *lightsoutv1alpha1.LastCallConfig, clusterScoped bool) field.ErrorList {
+// LightsOutNamespaceSchedule may name only operatorNamespace, where the cluster admin
+// keeps the shared Secrets. Its owner thus cannot use a Secret of another team.
+func validateLastCallSecretNamespace(cfg *lightsoutv1alpha1.LastCallConfig, clusterScoped bool, operatorNamespace string) field.ErrorList {
 	if cfg == nil {
 		return nil
 	}
@@ -52,8 +54,9 @@ func validateLastCallSecretNamespace(cfg *lightsoutv1alpha1.LastCallConfig, clus
 	switch {
 	case clusterScoped && ns == "":
 		return field.ErrorList{field.Required(path, "a LightsOutSchedule must name the namespace of the Secret")}
-	case !clusterScoped && ns != "":
-		return field.ErrorList{field.Forbidden(path, "a LightsOutNamespaceSchedule reads the Secret from its own namespace")}
+	case !clusterScoped && ns != "" && ns != operatorNamespace:
+		return field.ErrorList{field.Forbidden(path, fmt.Sprintf(
+			"a LightsOutNamespaceSchedule reads the Secret from its own namespace or from the operator namespace %q", operatorNamespace))}
 	}
 	return nil
 }

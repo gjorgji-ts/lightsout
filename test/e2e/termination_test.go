@@ -179,8 +179,8 @@ spec:
 	}, 2*time.Minute, 5*time.Second).Should(Succeed())
 }
 
-// applyStuckTerminationSchedule creates a schedule whose cron windows put it
-// permanently in the downscale period.
+// applyStuckTerminationSchedule creates a schedule in the downscale period. It uses
+// the cron pair of the other specs, which is up only from 00:00 to 00:01 on 31 December.
 func applyStuckTerminationSchedule(scheduleNamespace, name, targetNamespace string) {
 	yaml := fmt.Sprintf(`
 apiVersion: lightsout.techsupport.mk/v1alpha1
@@ -189,8 +189,8 @@ metadata:
   name: %s
   namespace: %s
 spec:
-  upscale: "0 0 29 12 *"
-  downscale: "0 0 2 1 *"
+  upscale: "0 0 31 12 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   namespaces:
     - %s

@@ -104,7 +104,7 @@ spec:
 
 	It("should hold the lower wave down until the higher wave has no pods left", func() {
 		By("creating a LightsOutSchedule in downscale period with sync waves enabled")
-		applySchedule("0 0 31 12 *", "0 0 1 1 *")
+		applySchedule("0 0 31 12 *", "1 0 31 12 *")
 
 		By("waiting for wave 1 to be scaled down")
 		Eventually(func(g Gomega) {
@@ -143,7 +143,7 @@ spec:
 
 	It("should hold the higher wave at zero until the lower wave reports ready", func() {
 		By("updating the schedule to the upscale period")
-		applySchedule("0 0 1 1 *", "0 0 31 12 *")
+		applySchedule("1 0 31 12 *", "0 0 31 12 *")
 
 		By("waiting for wave -1 to be scaled up")
 		Eventually(func(g Gomega) {
@@ -185,7 +185,7 @@ spec:
 		createDeployment(testNamespace, "unwaved", 1)
 
 		By("moving the schedule back to the downscale period")
-		applySchedule("0 0 31 12 *", "0 0 1 1 *")
+		applySchedule("0 0 31 12 *", "1 0 31 12 *")
 
 		By("verifying the unannotated deployment is scaled down with the rest")
 		Eventually(func(g Gomega) {

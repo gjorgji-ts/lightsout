@@ -24,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	lightsoutv1alpha1 "github.com/gjorgji-ts/lightsout/api/v1alpha1"
+	"github.com/gjorgji-ts/lightsout/internal/constants"
 )
 
 func TestValidateLastCall(t *testing.T) {
@@ -46,8 +47,10 @@ func TestValidateLastCall(t *testing.T) {
 		{name: "zero before", cfg: lastCall(0, "ops"), clusterScoped: true, wantErr: "spec.lastCall.before: Invalid"},
 		{name: "before over 24h", cfg: lastCall(25*time.Hour, "ops"), clusterScoped: true, wantErr: "spec.lastCall.before: Invalid"},
 		{name: "cluster schedule without secret namespace", cfg: lastCall(time.Hour, ""), clusterScoped: true, wantErr: "spec.lastCall.webhook.secretRef.namespace: Required"},
-		{name: "namespace schedule with secret namespace", cfg: lastCall(time.Hour, "ops"), wantErr: "spec.lastCall.webhook.secretRef.namespace: Forbidden"},
+		{name: "namespace schedule with another namespace", cfg: lastCall(time.Hour, "ops"), wantErr: "spec.lastCall.webhook.secretRef.namespace: Forbidden"},
+		{name: "namespace schedule with operator namespace", cfg: lastCall(time.Hour, "lightsout-system")},
 	}
+	t.Setenv(constants.PodNamespaceEnv, "lightsout-system")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			core := lightsoutv1alpha1.LightsOutScheduleCore{Upscale: "0 8 * * *", Downscale: "0 20 * * *", Timezone: "UTC", LastCall: tt.cfg}

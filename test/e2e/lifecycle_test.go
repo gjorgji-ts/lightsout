@@ -68,7 +68,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   namespaces:
     - %s
@@ -167,7 +167,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   namespaces:
     - %s
@@ -196,7 +196,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   suspend: true
   namespaces:
@@ -225,7 +225,7 @@ metadata:
   name: %s
   namespace: %s
 spec:
-  upscale: "0 0 1 1 *"
+  upscale: "1 0 31 12 *"
   downscale: "0 0 31 12 *"
   timezone: "UTC"
   suspend: false
@@ -283,7 +283,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   namespaces:
     - %s

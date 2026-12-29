@@ -52,6 +52,8 @@ var _ = Describe("Last call", Ordered, func() {
 	})
 
 	AfterAll(func() {
+		_, _ = utils.Run(exec.Command("kubectl", "delete", "lightsoutnamespaceschedule", scheduleName, "-n", testNamespace, "--ignore-not-found"))
+		_, _ = utils.Run(exec.Command("kubectl", "delete", "secret", "lastcall-shared", "-n", scheduleNamespace, "--ignore-not-found"))
 		deleteAll("lightsoutschedule", scheduleName, scheduleNamespace, testNamespace)
 	})
 
@@ -100,6 +102,54 @@ var _ = Describe("Last call", Ordered, func() {
 			g.Expect(getDeploymentReplicas(testNamespace, "web-app")).To(Equal("0"))
 		}, 3*time.Minute, 5*time.Second).Should(Succeed())
 	})
+
+	It("should let a namespace schedule use a Secret in the operator namespace", func() {
+		By("removing the cluster schedule, so the namespace schedule owns the namespace")
+		_, err := utils.Run(exec.Command("kubectl", "delete", "lightsoutschedule", scheduleName, "-n", scheduleNamespace))
+		Expect(err).NotTo(HaveOccurred())
+
+		By("applying a LightsOutNamespaceSchedule that names the shared Secret in " + scheduleNamespace)
+		downscale := time.Now().UTC().Truncate(time.Second).Add(90 * time.Second)
+		applyAlwaysOnManifest(fmt.Sprintf(`
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lastcall-shared
+  namespace: %[1]s
+stringData:
+  address: http://wiremock.%[2]s.svc:8080/shared
+---
+apiVersion: lightsout.techsupport.mk/v1alpha1
+kind: LightsOutNamespaceSchedule
+metadata:
+  name: %[3]s
+  namespace: %[2]s
+spec:
+  upscale: "1 0 31 12 *"
+  downscale: "0 0 31 12 *"
+  timezone: "UTC"
+  lightsOff:
+    - name: soon
+      from: %[4]q
+      to: %[5]q
+  lastCall:
+    before: 5m
+    webhook:
+      secretRef:
+        name: lastcall-shared
+        namespace: %[1]s
+`, scheduleNamespace, testNamespace, scheduleName,
+			downscale.Format(constants.DateRangeLayout), downscale.Add(24*time.Hour).Format(constants.DateRangeLayout)), "lastcall-shared")
+
+		By("waiting for WireMock to record the notice from the shared Secret")
+		Eventually(func(g Gomega) {
+			g.Expect(wiremockBodies(g, testNamespace, "/shared")).To(HaveLen(1))
+			output, err := utils.Run(exec.Command("kubectl", "get", "lightsoutnamespaceschedule", scheduleName, "-n", testNamespace,
+				"-o", "jsonpath={.status.lastCall.result}"))
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(output).To(Equal("Sent"))
+		}, time.Minute, 2*time.Second).Should(Succeed())
+	})
 })
 
 // applyLastCallSchedule applies a LightsOutSchedule that is up all year, with a
@@ -115,7 +165,7 @@ metadata:
   name: %s
   namespace: %s
 spec:
-  upscale: "0 0 1 1 *"
+  upscale: "1 0 31 12 *"
   downscale: "0 0 31 12 *"
   timezone: "UTC"
   namespaces:
@@ -136,8 +186,9 @@ spec:
 	return downscale
 }
 
-// deployWiremock runs WireMock in namespace with two stubs: POST /lastcall answers
-// 200 and POST /fail answers 500. It also creates one Secret for each stub.
+// deployWiremock runs WireMock in namespace with three stubs: POST /lastcall and POST
+// /shared answer 200, and POST /fail answers 500. It also creates the Secrets for
+// /lastcall and /fail. The shared-Secret spec creates its own.
 func deployWiremock(namespace string) {
 	By("deploying WireMock as the last call receiver")
 	address := fmt.Sprintf("http://wiremock.%s.svc:8080", namespace)
@@ -152,6 +203,8 @@ data:
     {"request": {"method": "POST", "url": "/lastcall"}, "response": {"status": 200}}
   fail.json: |
     {"request": {"method": "POST", "url": "/fail"}, "response": {"status": 500}}
+  shared.json: |
+    {"request": {"method": "POST", "url": "/shared"}, "response": {"status": 200}}
 ---
 apiVersion: v1
 kind: Secret

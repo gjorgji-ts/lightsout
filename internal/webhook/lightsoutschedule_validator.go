@@ -312,7 +312,7 @@ func ValidateScheduleSpec(schedule *lightsoutv1alpha1.LightsOutSchedule) error {
 			"at least one of namespaceSelector or namespaces must be specified",
 		))
 	}
-	allErrs = append(allErrs, validateLastCallSecretNamespace(schedule.Spec.LastCall, true)...)
+	allErrs = append(allErrs, validateLastCallSecretNamespace(schedule.Spec.LastCall, true, "")...)
 
 	if len(allErrs) == 0 {
 		return nil

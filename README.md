@@ -276,7 +276,7 @@ spec:
       format: slack                 # generic (default), slack or teams
       secretRef:
         name: lightsout-slack
-        namespace: lightsout-system # LightsOutSchedule only
+        namespace: lightsout-system
 ```
 
 ```sh
@@ -286,7 +286,7 @@ kubectl create secret generic lightsout-slack -n lightsout-system \
 
 * The notice names the schedule, the namespaces and the downscale time. It holds a `kubectl annotate` command that sets `lights-on-until` to 2 hours past the downscale.
 * `generic` sends JSON fields plus a `text` line. `slack` suits a Slack incoming webhook. `teams` sends an Adaptive Card for a Teams Workflows webhook.
-* A `LightsOutNamespaceSchedule` reads the Secret from its own namespace and must leave `namespace` empty.
+* A `LightsOutNamespaceSchedule` leaves `namespace` empty to use a Secret in its own namespace. It sets the operator namespace, `lightsout-system`, to use a Secret that the cluster admin shares with every team.
 * A failed notice gives a `LastCallFailed` event and `status.lastCall.result: Failed`. The downscale still runs on time, and the schedule does not retry.
 
 ### Operator-managed workloads

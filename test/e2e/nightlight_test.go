@@ -49,7 +49,7 @@ var _ = Describe("Night light", Ordered, func() {
 	})
 
 	It("should scale down to the night-light count", func() {
-		applyNightLightSchedule(scheduleName, scheduleNamespace, testNamespace, "0 0 31 12 *", "0 0 1 1 *")
+		applyNightLightSchedule(scheduleName, scheduleNamespace, testNamespace, "0 0 31 12 *", "1 0 31 12 *")
 
 		By("waiting for web-app to reach the night light and batch to reach zero")
 		Eventually(func(g Gomega) {
@@ -67,7 +67,7 @@ var _ = Describe("Night light", Ordered, func() {
 
 	It("should restore the original replicas on upscale", func() {
 		// Swapped crons: schedule in upscale period all year.
-		applyNightLightSchedule(scheduleName, scheduleNamespace, testNamespace, "0 0 1 1 *", "0 0 31 12 *")
+		applyNightLightSchedule(scheduleName, scheduleNamespace, testNamespace, "1 0 31 12 *", "0 0 31 12 *")
 
 		By("waiting for web-app and batch to be restored")
 		Eventually(func(g Gomega) {

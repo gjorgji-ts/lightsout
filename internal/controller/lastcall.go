@@ -228,14 +228,37 @@ func lastCallAddress(ctx context.Context, c client.Client, ref lightsoutv1alpha1
 	return address, nil
 }
 
-// summary returns the one-line text of the notice.
-func (n lastCallNotice) summary() string {
-	name := n.ScheduleName
+// lastCallTimeLayout is the time format people read in the notice.
+const lastCallTimeLayout = "2006-01-02 15:04 MST"
+
+// lastCallIcon is the police car light emoji at the start of the Slack and Teams headings.
+const lastCallIcon = "\U0001F6A8"
+
+// schedule returns the schedule name, prefixed with its namespace for a namespace schedule.
+func (n lastCallNotice) schedule() string {
 	if n.ScheduleNamespace != "" {
-		name = n.ScheduleNamespace + "/" + n.ScheduleName
+		return n.ScheduleNamespace + "/" + n.ScheduleName
 	}
-	return fmt.Sprintf("LightsOut %s %q scales down %d namespace(s) at %s: %s. To keep them on, run:",
-		n.Kind, name, len(n.Namespaces), n.DownscaleTime.UTC().Format(time.RFC3339), strings.Join(n.Namespaces, ", "))
+	return n.ScheduleName
+}
+
+// headline returns the first line of the notice, such as "Last call: 3 namespaces go
+// dark at 2026-12-29 20:13 UTC".
+func (n lastCallNotice) headline() string {
+	count := fmt.Sprintf("%d namespaces go", len(n.Namespaces))
+	if len(n.Namespaces) == 1 {
+		count = "1 namespace goes"
+	}
+	return fmt.Sprintf("Last call: %s dark at %s", count, n.DownscaleTime.UTC().Format(lastCallTimeLayout))
+}
+
+// keepOnLine returns the line above the keep-on command.
+func (n lastCallNotice) keepOnLine() string {
+	them := "them"
+	if len(n.Namespaces) == 1 {
+		them = "it"
+	}
+	return fmt.Sprintf("To keep %s on until %s, run:", them, n.DownscaleTime.Add(constants.LastCallKeepOn).UTC().Format(lastCallTimeLayout))
 }
 
 // lastCallBody shapes the notice for the receiver format.
@@ -244,12 +267,12 @@ func lastCallBody(format lightsoutv1alpha1.LastCallFormat, n lastCallNotice) ([]
 	case lightsoutv1alpha1.LastCallFormatSlack:
 		return json.Marshal(struct {
 			Text string `json:"text"`
-		}{Text: n.summary() + "\n`" + n.Command + "`"})
+		}{Text: slackText(n)})
 	case lightsoutv1alpha1.LastCallFormatTeams:
 		return json.Marshal(teamsCard(n))
 	default:
 		return json.Marshal(genericNotice{
-			Text:              n.summary() + " " + n.Command,
+			Text:              n.headline() + ". " + n.keepOnLine() + " " + n.Command,
 			Kind:              n.Kind,
 			Schedule:          n.ScheduleName,
 			ScheduleNamespace: n.ScheduleNamespace,
@@ -258,6 +281,12 @@ func lastCallBody(format lightsoutv1alpha1.LastCallFormat, n lastCallNotice) ([]
 			Command:           n.Command,
 		})
 	}
+}
+
+// slackText returns the notice in Slack mrkdwn.
+func slackText(n lastCallNotice) string {
+	return fmt.Sprintf(lastCallIcon+" *%s*\nSchedule: `%s` (%s)\nNamespaces: `%s`\n%s\n```%s```",
+		n.headline(), n.schedule(), n.Kind, strings.Join(n.Namespaces, "`, `"), n.keepOnLine(), n.Command)
 }
 
 // genericNotice is the body of the generic format.
@@ -284,17 +313,31 @@ type teamsAttachment struct {
 }
 
 type adaptiveCard struct {
-	Schema  string          `json:"$schema"`
-	Type    string          `json:"type"`
-	Version string          `json:"version"`
-	Body    []cardTextBlock `json:"body"`
+	Schema  string        `json:"$schema"`
+	Type    string        `json:"type"`
+	Version string        `json:"version"`
+	Body    []cardElement `json:"body"`
 }
 
-type cardTextBlock struct {
-	Type     string `json:"type"`
-	Text     string `json:"text"`
-	Wrap     bool   `json:"wrap"`
-	FontType string `json:"fontType,omitempty"`
+// cardElement is a TextBlock or a FactSet. Each type ignores the fields of the other.
+type cardElement struct {
+	Type     string     `json:"type"`
+	Text     string     `json:"text,omitempty"`
+	Wrap     bool       `json:"wrap,omitempty"`
+	Size     string     `json:"size,omitempty"`
+	Weight   string     `json:"weight,omitempty"`
+	FontType string     `json:"fontType,omitempty"`
+	Facts    []cardFact `json:"facts,omitempty"`
+}
+
+type cardFact struct {
+	Title string `json:"title"`
+	Value string `json:"value"`
+}
+
+// textBlock returns a TextBlock that wraps text.
+func textBlock(text string) cardElement {
+	return cardElement{Type: "TextBlock", Text: text, Wrap: true}
 }
 
 // teamsCard returns the notice as a Teams message with one Adaptive Card.
@@ -307,11 +350,26 @@ func teamsCard(n lastCallNotice) teamsMessage {
 				Schema:  "http://adaptivecards.io/schemas/adaptive-card.json",
 				Type:    "AdaptiveCard",
 				Version: "1.4",
-				Body: []cardTextBlock{
-					{Type: "TextBlock", Text: n.summary(), Wrap: true},
-					{Type: "TextBlock", Text: n.Command, Wrap: true, FontType: "Monospace"},
-				},
+				Body:    teamsCardBody(n),
 			},
 		}},
+	}
+}
+
+// teamsCardBody returns the card content: a heading, the facts and the keep-on command.
+func teamsCardBody(n lastCallNotice) []cardElement {
+	heading := textBlock(lastCallIcon + " " + n.headline())
+	heading.Size, heading.Weight = "Large", "Bolder"
+	command := textBlock(n.Command)
+	command.FontType = "Monospace"
+	return []cardElement{
+		heading,
+		{Type: "FactSet", Facts: []cardFact{
+			{Title: "Schedule", Value: n.schedule() + " (" + n.Kind + ")"},
+			{Title: "Namespaces", Value: strings.Join(n.Namespaces, ", ")},
+			{Title: "Downscale", Value: n.DownscaleTime.UTC().Format(lastCallTimeLayout)},
+		}},
+		textBlock(n.keepOnLine()),
+		command,
 	}
 }

@@ -484,8 +484,9 @@ type LastCallSecretRef struct {
 	Name string `json:"name"`
 
 	// Namespace is the namespace of the Secret. A LightsOutSchedule must set it.
-	// A LightsOutNamespaceSchedule must leave it empty and reads the Secret from
-	// its own namespace.
+	// A LightsOutNamespaceSchedule may leave it empty to read the Secret from its own
+	// namespace, or set the operator namespace to use a Secret that the cluster
+	// admin shares with every team.
 	// +optional
 	Namespace string `json:"namespace,omitempty"`
 }

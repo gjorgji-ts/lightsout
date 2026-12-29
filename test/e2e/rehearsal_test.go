@@ -90,7 +90,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   rehearsal: %t
   namespaces:

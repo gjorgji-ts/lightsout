@@ -54,7 +54,7 @@ The operator `ClusterRole` covers the controller alone. For a developer to creat
 - Restrict who can create a cluster-scoped schedule. See `config/rbac/lightsoutschedule_editor_role.yaml`.
 - Control per namespace who can create a `LightsOutNamespaceSchedule`, through a `Role` and `RoleBinding`.
 - Watch the controller logs and the Kubernetes events for scaling you did not expect.
-- Run the admission webhooks, so an invalid schedule never reaches the cluster. The webhook also stops a namespace schedule from naming a Secret in another namespace.
+- Run the admission webhooks, so an invalid schedule never reaches the cluster. The webhook also stops a namespace schedule from naming a Secret outside its own namespace and the operator namespace.
 - Limit the controller's egress with a NetworkPolicy when namespace schedule owners can set `lastCall`.
 
 ## Practices worth following

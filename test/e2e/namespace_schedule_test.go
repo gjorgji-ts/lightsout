@@ -64,7 +64,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
 `, scheduleName, testNamespace)
 
@@ -102,7 +102,7 @@ metadata:
   name: %s
   namespace: %s
 spec:
-  upscale: "0 0 1 1 *"
+  upscale: "1 0 31 12 *"
   downscale: "0 0 31 12 *"
   timezone: "UTC"
 `, scheduleName, testNamespace)
@@ -177,7 +177,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
 `, localName, nsWithLocal)
 
@@ -196,7 +196,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   namespaceSelector:
     matchLabels:
@@ -275,7 +275,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
   namespaceSelector:
     matchLabels:
@@ -306,7 +306,7 @@ metadata:
   name: %s
   namespace: %s
 spec:
-  upscale: "0 0 1 1 *"
+  upscale: "1 0 31 12 *"
   downscale: "0 0 31 12 *"
   timezone: "UTC"
 `, localName, testNamespace)
@@ -360,7 +360,7 @@ metadata:
   namespace: %s
 spec:
   upscale: "0 0 31 12 *"
-  downscale: "0 0 1 1 *"
+  downscale: "1 0 31 12 *"
   timezone: "UTC"
 `, scheduleName, testNamespace)
 
