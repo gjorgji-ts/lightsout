@@ -49,6 +49,9 @@ func TestValidateLastCall(t *testing.T) {
 		{name: "cluster schedule without secret namespace", cfg: lastCall(time.Hour, ""), clusterScoped: true, wantErr: "spec.lastCall.webhook.secretRef.namespace: Required"},
 		{name: "namespace schedule with another namespace", cfg: lastCall(time.Hour, "ops"), wantErr: "spec.lastCall.webhook.secretRef.namespace: Forbidden"},
 		{name: "namespace schedule with operator namespace", cfg: lastCall(time.Hour, "lightsout-system")},
+		{name: "slack-bot with channel", cfg: withChannel(lastCall(time.Hour, ""), lightsoutv1alpha1.LastCallFormatSlackBot, "#platform")},
+		{name: "slack-bot without channel", cfg: withChannel(lastCall(time.Hour, ""), lightsoutv1alpha1.LastCallFormatSlackBot, ""), wantErr: "spec.lastCall.webhook.channel: Required"},
+		{name: "channel on slack format", cfg: withChannel(lastCall(time.Hour, ""), lightsoutv1alpha1.LastCallFormatSlack, "#platform"), wantErr: "spec.lastCall.webhook.channel: Forbidden"},
 	}
 	t.Setenv(constants.PodNamespaceEnv, "lightsout-system")
 	for _, tt := range tests {
@@ -75,4 +78,10 @@ func TestValidateLastCall(t *testing.T) {
 			}
 		})
 	}
+}
+
+func withChannel(cfg *lightsoutv1alpha1.LastCallConfig, format lightsoutv1alpha1.LastCallFormat, channel string) *lightsoutv1alpha1.LastCallConfig {
+	cfg.Webhook.Format = format
+	cfg.Webhook.Channel = channel
+	return cfg
 }

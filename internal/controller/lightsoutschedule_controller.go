@@ -427,6 +427,7 @@ func (r *LightsOutScheduleReconciler) lastCall(
 		MetricLabel:   schedule.Name,
 		Config:        schedule.Spec.LastCall,
 		Status:        schedule.Status.LastCall,
+		Timezone:      schedule.Spec.Timezone,
 		Namespaces:    downscaleNamespaces(namespaces, holds, period.NextDownscale),
 		ScaleUp:       period.State == "Up",
 		NextDownscale: period.NextDownscale,

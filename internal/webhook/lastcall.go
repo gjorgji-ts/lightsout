@@ -27,18 +27,28 @@ import (
 
 var lastCallPath = field.NewPath("spec", "lastCall")
 
-// validateLastCall checks spec.lastCall.before. A zero or negative value would send the
-// notice at the downscale itself, which tells nobody anything in time.
+// validateLastCall checks spec.lastCall.before and spec.lastCall.webhook.channel. A
+// zero or negative before would send the notice at the downscale itself, which tells
+// nobody anything in time. Only the slack-bot format posts to a channel it names.
 func validateLastCall(cfg *lightsoutv1alpha1.LastCallConfig) field.ErrorList {
 	if cfg == nil {
 		return nil
 	}
+	var errs field.ErrorList
 	before := cfg.Before.Duration
 	if before <= 0 || before > constants.LastCallMaxBefore {
-		return field.ErrorList{field.Invalid(lastCallPath.Child("before"), cfg.Before.Duration.String(),
-			"must be more than 0 and at most "+constants.LastCallMaxBefore.String())}
+		errs = append(errs, field.Invalid(lastCallPath.Child("before"), cfg.Before.Duration.String(),
+			"must be more than 0 and at most "+constants.LastCallMaxBefore.String()))
 	}
-	return nil
+	channel := lastCallPath.Child("webhook", "channel")
+	slackBot := cfg.Webhook.Format == lightsoutv1alpha1.LastCallFormatSlackBot
+	switch {
+	case slackBot && cfg.Webhook.Channel == "":
+		errs = append(errs, field.Required(channel, "the slack-bot format posts to this channel"))
+	case !slackBot && cfg.Webhook.Channel != "":
+		errs = append(errs, field.Forbidden(channel, "only the slack-bot format posts to a channel"))
+	}
+	return errs
 }
 
 // validateLastCallSecretNamespace checks spec.lastCall.webhook.secretRef.namespace. A

@@ -14,7 +14,7 @@ The controller needs cluster-wide permissions to modify workloads. That is delib
 | HorizontalPodAutoscalers | autoscaling | get, list, watch, update, patch | Disable HPA scale-up for the window, then restore it |
 | Namespaces | core | get, list, watch | Resolve namespace selectors |
 | Pods | core | get, list, watch | Check readiness during warmup, and find pods still terminating after a downscale |
-| Secrets | core | get | Read the `lastCall` webhook URL. The controller reads one Secret at a time and caches none. |
+| Secrets | core | get | Read the `lastCall` webhook URL or Slack bot token. The controller reads one Secret at a time and caches none. |
 | Events | core, events.k8s.io | create, patch | Record scaling events. controller-runtime uses `events.k8s.io` on current clusters. |
 | LightsOutSchedules | lightsout.techsupport.mk | get, list, watch, create, update, patch, delete | Manage cluster-scoped schedules |
 | LightsOutNamespaceSchedules | lightsout.techsupport.mk | get, list, watch, create, update, patch, delete | Manage namespace-scoped schedules, and let the cluster-wide controller apply precedence |

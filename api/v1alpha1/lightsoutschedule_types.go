@@ -438,7 +438,7 @@ type Shift struct {
 }
 
 // LastCallFormat is the JSON shape of a last call.
-// +kubebuilder:validation:Enum=generic;slack;teams
+// +kubebuilder:validation:Enum=generic;slack;slack-bot;teams
 type LastCallFormat string
 
 const (
@@ -447,6 +447,9 @@ const (
 	LastCallFormatGeneric LastCallFormat = "generic"
 	// LastCallFormatSlack sends a Slack incoming webhook message.
 	LastCallFormatSlack LastCallFormat = "slack"
+	// LastCallFormatSlackBot posts a Slack message with a bot token through the
+	// chat.postMessage API. One token can post to every channel that the bot can use.
+	LastCallFormatSlackBot LastCallFormat = "slack-bot"
 	// LastCallFormatTeams sends an Adaptive Card for a Microsoft Teams Workflows webhook.
 	LastCallFormatTeams LastCallFormat = "teams"
 )
@@ -471,9 +474,17 @@ type LastCallWebhook struct {
 	// +optional
 	Format LastCallFormat `json:"format,omitempty"`
 
-	// SecretRef names the Secret that holds the webhook URL in its address key.
+	// SecretRef names the Secret of the receiver. For the slack-bot format, its token
+	// key holds the Slack bot token. For the other formats, its address key holds the
+	// webhook URL.
 	// +required
 	SecretRef LastCallSecretRef `json:"secretRef"`
+
+	// Channel is the Slack channel ID or name that the slack-bot format posts to, for
+	// example C0123456789 or #platform. The slack-bot format requires it. The other
+	// formats must leave it empty.
+	// +optional
+	Channel string `json:"channel,omitempty"`
 }
 
 // LastCallSecretRef names a Secret.

@@ -141,5 +141,5 @@ func recordLastCallEvent(recorder events.EventRecorder, scheduleObj runtime.Obje
 		return
 	}
 	recorder.Eventf(scheduleObj, nil, corev1.EventTypeNormal, constants.EventReasonLastCallSent, constants.EventActionLastCall,
-		"Sent last call for the downscale at %s to %d namespace(s)", downscale, len(notice.Namespaces))
+		"Sent last call for the downscale at %s to %s", downscale, namespaceCount(len(notice.Namespaces)))
 }

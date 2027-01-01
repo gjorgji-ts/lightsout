@@ -363,6 +363,12 @@ spec:
                   webhook:
                     description: Webhook is where the schedule sends the last call.
                     properties:
+                      channel:
+                        description: |-
+                          Channel is the Slack channel ID or name that the slack-bot format posts to, for
+                          example C0123456789 or #platform. The slack-bot format requires it. The other
+                          formats must leave it empty.
+                        type: string
                       format:
                         default: generic
                         description: |-
@@ -371,11 +377,14 @@ spec:
                         enum:
                         - generic
                         - slack
+                        - slack-bot
                         - teams
                         type: string
                       secretRef:
-                        description: SecretRef names the Secret that holds the webhook
-                          URL in its address key.
+                        description: |-
+                          SecretRef names the Secret of the receiver. For the slack-bot format, its token
+                          key holds the Slack bot token. For the other formats, its address key holds the
+                          webhook URL.
                         properties:
                           name:
                             description: Name is the name of the Secret.

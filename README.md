@@ -273,7 +273,7 @@ spec:
   lastCall:
     before: 15m
     webhook:
-      format: slack                 # generic (default), slack or teams
+      format: slack                 # generic (default), slack, slack-bot or teams
       secretRef:
         name: lightsout-slack
         namespace: lightsout-system
@@ -284,8 +284,9 @@ kubectl create secret generic lightsout-slack -n lightsout-system \
   --from-literal=address=https://hooks.slack.com/services/T000/B000/XXXX
 ```
 
-* The notice names the schedule, the namespaces and the downscale time. It holds a `kubectl annotate` command that sets `lights-on-until` to 2 hours past the downscale.
+* The notice names the schedule, the namespaces and the downscale time, in the schedule's `timezone` and in UTC. It holds a `kubectl annotate` command that sets `lights-on-until` to 2 hours past the downscale. It lists at most 50 namespaces, and the command covers those 50.
 * `generic` sends JSON fields plus a `text` line. `slack` suits a Slack incoming webhook. `teams` sends an Adaptive Card for a Teams Workflows webhook.
+* `slack-bot` posts with one Slack bot token to any channel, so each schedule can pick its own channel. Put the token in the Secret's `token` key, set `webhook.channel`, and give the Slack app the `chat:write` scope. Add `chat:write.public` to post in public channels without inviting the bot.
 * A `LightsOutNamespaceSchedule` leaves `namespace` empty to use a Secret in its own namespace. It sets the operator namespace, `lightsout-system`, to use a Secret that the cluster admin shares with every team.
 * A failed notice gives a `LastCallFailed` event and `status.lastCall.result: Failed`. The downscale still runs on time, and the schedule does not retry.
 

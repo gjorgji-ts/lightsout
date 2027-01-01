@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -231,7 +232,7 @@ func TestLastCallBody(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.format), func(t *testing.T) {
-			raw, err := lastCallBody(tt.format, notice)
+			raw, err := lastCallBody(lightsoutv1alpha1.LastCallWebhook{Format: tt.format}, notice)
 			if err != nil {
 				t.Fatalf("lastCallBody() error: %v", err)
 			}
@@ -444,5 +445,110 @@ func TestNamespaceScheduleSecretNamespace(t *testing.T) {
 				t.Errorf("namespaceScheduleSecretNamespace() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLastCallNotice_TimezoneAndCap(t *testing.T) {
+	skopje, err := time.LoadLocation("Europe/Skopje")
+	if err != nil {
+		t.Fatalf("LoadLocation() error: %v", err)
+	}
+	namespaces := make([]string, 60)
+	for i := range namespaces {
+		namespaces[i] = fmt.Sprintf("ns-%02d", i)
+	}
+	n := lastCallNotice{
+		Kind: "LightsOutSchedule", ScheduleName: "nightly", Namespaces: namespaces,
+		DownscaleTime: lastCallDownscaleTime, Location: skopje,
+	}
+	n.Command = keepOnCommand(n.listed(), lastCallDownscaleTime.Add(constants.LastCallKeepOn))
+
+	if got, want := n.headline(), "Last call: 60 namespaces go dark at 2026-03-10 19:35 CET (2026-03-10 18:35 UTC)"; got != want {
+		t.Errorf("headline() = %q, want %q", got, want)
+	}
+	if got, want := n.keepOnLine(), "To keep the 50 listed namespaces on until 2026-03-10 21:35 CET (2026-03-10 20:35 UTC), run:"; got != want {
+		t.Errorf("keepOnLine() = %q, want %q", got, want)
+	}
+	if !strings.Contains(n.Command, "ns-49 ") || strings.Contains(n.Command, "ns-50") {
+		t.Errorf("keepOnCommand() = %q, want ns-00 to ns-49 only", n.Command)
+	}
+	if text := slackText(n); !strings.Contains(text, "`ns-49` and 10 more\n") {
+		t.Errorf("slackText() = %q, want the list to end with \"`ns-49` and 10 more\"", text)
+	}
+}
+
+func TestLastCall_SlackBot(t *testing.T) {
+	const token = "xoxb-secret-token"
+	tests := []struct {
+		name       string
+		answer     string
+		wantResult lightsoutv1alpha1.LastCallResult
+		wantMsg    string
+	}{
+		{name: "ok", answer: `{"ok":true}`, wantResult: lightsoutv1alpha1.LastCallResultSent},
+		{name: "not in channel", answer: `{"ok":false,"error":"not_in_channel"}`, wantResult: lightsoutv1alpha1.LastCallResultFailed, wantMsg: "not_in_channel"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotAuth string
+			var gotBody struct{ Channel, Text string }
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotAuth = r.Header.Get("Authorization")
+				_ = json.NewDecoder(r.Body).Decode(&gotBody)
+				_, _ = io.WriteString(w, tt.answer)
+			}))
+			t.Cleanup(srv.Close)
+			saved := slackPostMessageURL
+			slackPostMessageURL = srv.URL
+			t.Cleanup(func() { slackPostMessageURL = saved })
+
+			secret := &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "hook", Namespace: "ops"},
+				Data:       map[string][]byte{constants.LastCallTokenKey: []byte(token)},
+			}
+			cfg := lastCallConfig("ops", lightsoutv1alpha1.LastCallFormatSlackBot)
+			cfg.Webhook.Channel = "#platform"
+			c := fake.NewClientBuilder().WithScheme(alwaysOnScheme()).WithObjects(secret).Build()
+			status, _ := lastCall(context.Background(), c, events.NewFakeRecorder(5), lastCallInput{
+				ScheduleObj:     &lightsoutv1alpha1.LightsOutSchedule{ObjectMeta: metav1.ObjectMeta{Name: lastCallSchedule}},
+				Kind:            "LightsOutSchedule",
+				ScheduleName:    lastCallSchedule,
+				MetricLabel:     "slack-bot-" + tt.name,
+				Config:          cfg,
+				SecretNamespace: "ops",
+				Namespaces:      []string{"dev"},
+				ScaleUp:         true,
+				NextDownscale:   lastCallDownscaleTime,
+				Now:             lastCallInWindow,
+			})
+			if status == nil || status.Result != tt.wantResult {
+				t.Fatalf("lastCall() status = %+v, want %s", status, tt.wantResult)
+			}
+			if !strings.Contains(status.Message, tt.wantMsg) || strings.Contains(status.Message, token) {
+				t.Errorf("lastCall() message = %q, want %q and no token", status.Message, tt.wantMsg)
+			}
+			if gotAuth != "Bearer "+token {
+				t.Errorf("Authorization header = %q, want the bot token", gotAuth)
+			}
+			if gotBody.Channel != "#platform" || !strings.Contains(gotBody.Text, "Last call: 1 namespace goes dark") {
+				t.Errorf("chat.postMessage body = %+v, want channel #platform and the notice text", gotBody)
+			}
+		})
+	}
+}
+
+func TestRecordLastCallEvent_Plural(t *testing.T) {
+	for _, tt := range []struct {
+		namespaces []string
+		want       string
+	}{
+		{namespaces: []string{"dev"}, want: "to 1 namespace"},
+		{namespaces: []string{"dev", "qa"}, want: "to 2 namespaces"},
+	} {
+		rec := events.NewFakeRecorder(1)
+		recordLastCallEvent(rec, &lightsoutv1alpha1.LightsOutSchedule{}, lastCallNotice{Namespaces: tt.namespaces, DownscaleTime: lastCallDownscaleTime}, nil)
+		if got := <-rec.Events; !strings.HasSuffix(got, tt.want) {
+			t.Errorf("recordLastCallEvent() event = %q, want it to end with %q", got, tt.want)
+		}
 	}
 }

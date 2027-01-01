@@ -308,6 +308,7 @@ func (r *LightsOutNamespaceScheduleReconciler) lastCall(
 		MetricLabel:       schedule.Namespace + "/" + schedule.Name,
 		Config:            schedule.Spec.LastCall,
 		Status:            schedule.Status.LastCall,
+		Timezone:          schedule.Spec.Timezone,
 		SecretNamespace:   namespaceScheduleSecretNamespace(schedule),
 		Namespaces:        downscaleNamespaces([]string{schedule.Namespace}, holds, period.NextDownscale),
 		ScaleUp:           period.State == "Up",
