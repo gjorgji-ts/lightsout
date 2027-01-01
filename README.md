@@ -33,7 +33,7 @@ In the morning LightsOut restores the original replica counts, and the autoscale
 - **Namespace-scoped schedules** so a team can set its own hours, which take precedence over a cluster-wide schedule
 - **Night light** that keeps a small replica count running overnight, instead of zero
 - **Rehearsal** that shows what the next downscale would change, before it changes anything
-- **Last call** that sends a webhook notice before each downscale, with a command that keeps the namespaces on
+- **Last call** that posts a notice to Slack, Teams or any webhook before each downscale, with a command that keeps the namespaces on
 - **Holds** that keep a workload or namespace up or down until a set time, with one annotation
 - **Rate-limited scaling** in batches, to avoid an API spike on large clusters
 - **Sync wave ordering** so a database comes up before the applications that query it, read from the ArgoCD annotations your manifests already carry
@@ -108,7 +108,7 @@ For the internals, see [Architecture](docs/architecture.md).
 | `excludeNamespaces` | []string | No | Namespaces to leave alone |
 | `suspend` | bool | No | Pauses every operation (default: `false`) |
 | `rehearsal` | bool | No | Writes the plan of the next downscale to `status.rehearsal` and changes nothing (default: `false`) |
-| `lastCall` | LastCallConfig | No | Sends a webhook notice before each downscale ([details](#last-call)) |
+| `lastCall` | LastCallConfig | No | Posts a notice before each downscale ([details](#last-call)) |
 | `workloadTypes` | []string | No | Limits to `Deployment`, `StatefulSet` or `CronJob` |
 | `excludeLabels` | LabelSelector | No | Skips workloads carrying these labels |
 | `includeOwnedWorkloads` | bool | No | Scales workloads owned by another controller (default: `false`) |
@@ -266,7 +266,7 @@ kubectl get lightsoutschedule night -o jsonpath='{.status.rehearsal}'
 
 ### Last call
 
-Set `lastCall` to warn people before the downscale. The schedule posts one notice to a webhook, `before` the downscale time:
+Set `lastCall` to warn people before the downscale. The schedule posts one notice `before` the downscale time:
 
 ```yaml
 spec:
@@ -284,11 +284,10 @@ kubectl create secret generic lightsout-slack -n lightsout-system \
   --from-literal=address=https://hooks.slack.com/services/T000/B000/XXXX
 ```
 
-* The notice names the schedule, the namespaces and the downscale time, in the schedule's `timezone` and in UTC. It holds a `kubectl annotate` command that sets `lights-on-until` to 2 hours past the downscale. It lists at most 50 namespaces, and the command covers those 50.
-* `generic` sends JSON fields plus a `text` line. `slack` suits a Slack incoming webhook. `teams` sends an Adaptive Card for a Teams Workflows webhook.
-* `slack-bot` posts with one Slack bot token to any channel, so each schedule can pick its own channel. Put the token in the Secret's `token` key, set `webhook.channel`, and give the Slack app the `chat:write` scope. Add `chat:write.public` to post in public channels without inviting the bot.
-* A `LightsOutNamespaceSchedule` leaves `namespace` empty to use a Secret in its own namespace. It sets the operator namespace, `lightsout-system`, to use a Secret that the cluster admin shares with every team.
-* A failed notice gives a `LastCallFailed` event and `status.lastCall.result: Failed`. The downscale still runs on time, and the schedule does not retry.
+* The notice lists the schedule, the namespaces (at most 50) and the downscale time in the schedule's `timezone` and UTC. It ends with a `kubectl annotate` command that keeps those namespaces on until 2 hours past the downscale.
+* Formats: `generic` sends JSON with every namespace. `slack` and `teams` post to an incoming webhook. `slack-bot` posts with one bot token to any `webhook.channel`. Its Secret key is `token`, and the Slack app needs `chat:write`, plus `chat:write.public` for public channels the bot is not in.
+* A `LightsOutSchedule` sets `secretRef.namespace`. A `LightsOutNamespaceSchedule` uses its own namespace, or the LightsOut namespace for a Secret that the admin shares.
+* A failed notice sets `status.lastCall.result: Failed` and emits a `LastCallFailed` event. The downscale runs on time. The schedule does not retry.
 
 ### Operator-managed workloads
 

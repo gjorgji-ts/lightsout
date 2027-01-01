@@ -44,7 +44,7 @@ The operator `ClusterRole` covers the controller alone. For a developer to creat
 - A schedule with too wide a selector can scale down production workloads.
 - Stolen controller credentials can take services down on a schedule that looks legitimate.
 - The controller can read any Secret on the cluster. It reads only the Secret that a `lastCall` names.
-- A `lastCall` makes the controller send a POST request to the URL in the Secret. A namespace schedule owner can point it at any address that the controller pod can reach.
+- A `lastCall` makes the controller send a POST request to the URL in the Secret. The `slack-bot` format posts to the Slack API only. A namespace schedule owner can point the other formats at any address that the controller pod can reach.
 
 ## Mitigations
 
