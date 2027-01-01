@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -231,6 +232,8 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	if !flipped {
 		schedule.Status.WaveProgress = scaleResult.waveProgress
 	}
+	var lastCallOpens time.Time
+	schedule.Status.LastCall, lastCallOpens = r.lastCall(ctx, &schedule, &ns, period, now)
 
 	meta.SetStatusCondition(&schedule.Status.Conditions, metav1.Condition{
 		Type:               constants.ConditionTypeReady,
@@ -278,9 +281,53 @@ func (r *LightsOutNamespaceScheduleReconciler) Reconcile(ctx context.Context, re
 	requeueAfter := calculateRequeueAfter(period, periodUp, scaleResult, rateLimit, stillWarmingUp, now)
 	requeueAfter = applyTerminationRequeue(requeueAfter, termination, !scaleUp && scaleResult.totalProcessed > 0)
 	requeueAfter = requeueAtHoldEnd(requeueAfter, overrides, now)
+	requeueAfter = lastCallRequeue(requeueAfter, lastCallOpens, now)
 
 	logger.Info("Completed reconcile", "requeueAfter", requeueAfter, "batchLimitReached", scaleResult.batchLimitReached)
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
+}
+
+// lastCall sends the last call of the next downscale when it is due. The Secret lives
+// in the schedule's namespace or in the operator namespace. See lastCall in lastcall.go.
+func (r *LightsOutNamespaceScheduleReconciler) lastCall(
+	ctx context.Context,
+	schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule,
+	ns *corev1.Namespace,
+	period *PeriodResult,
+	now time.Time,
+) (*lightsoutv1alpha1.LastCallStatus, time.Time) {
+	holds := map[string]hold{}
+	if h, held, _ := parseHold(ns.Annotations, now); held {
+		holds[schedule.Namespace] = h
+	}
+	return lastCall(ctx, r.Client, r.Recorder, lastCallInput{
+		ScheduleObj:       schedule,
+		Kind:              "LightsOutNamespaceSchedule",
+		ScheduleName:      schedule.Name,
+		ScheduleNamespace: schedule.Namespace,
+		MetricLabel:       schedule.Namespace + "/" + schedule.Name,
+		Config:            schedule.Spec.LastCall,
+		Status:            schedule.Status.LastCall,
+		Timezone:          schedule.Spec.Timezone,
+		SecretNamespace:   namespaceScheduleSecretNamespace(schedule),
+		Namespaces:        downscaleNamespaces([]string{schedule.Namespace}, holds, period.NextDownscale),
+		ScaleUp:           period.State == "Up",
+		NextDownscale:     period.NextDownscale,
+		Now:               now,
+	})
+}
+
+// namespaceScheduleSecretNamespace returns the namespace of the last call Secret: the
+// operator namespace when secretRef names it, else the schedule's own namespace. The
+// webhook rejects any other value. The fallback keeps a schedule that bypassed the
+// webhook away from the Secrets of other teams.
+func namespaceScheduleSecretNamespace(schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) string {
+	if cfg := schedule.Spec.LastCall; cfg != nil {
+		if ns := cfg.Webhook.SecretRef.Namespace; ns != "" && ns == os.Getenv(constants.PodNamespaceEnv) {
+			return ns
+		}
+	}
+	return schedule.Namespace
 }
 
 // keepNamespaceOn handles a schedule whose namespace carries the always-on annotation.

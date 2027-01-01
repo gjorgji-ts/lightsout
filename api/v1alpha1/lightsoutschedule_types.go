@@ -437,6 +437,101 @@ type Shift struct {
 	Downscale string `json:"downscale"`
 }
 
+// LastCallFormat is the JSON shape of a last call.
+// +kubebuilder:validation:Enum=generic;slack;slack-bot;teams
+type LastCallFormat string
+
+const (
+	// LastCallFormatGeneric sends the schedule, namespaces, downscale time and keep-on
+	// command as plain JSON fields, plus a one-line text field.
+	LastCallFormatGeneric LastCallFormat = "generic"
+	// LastCallFormatSlack sends a Slack incoming webhook message.
+	LastCallFormatSlack LastCallFormat = "slack"
+	// LastCallFormatSlackBot posts a Slack message with a bot token through the
+	// chat.postMessage API. One token can post to every channel that the bot can use.
+	LastCallFormatSlackBot LastCallFormat = "slack-bot"
+	// LastCallFormatTeams sends an Adaptive Card for a Microsoft Teams Workflows webhook.
+	LastCallFormatTeams LastCallFormat = "teams"
+)
+
+// LastCallConfig configures the notice a schedule sends before each downscale.
+type LastCallConfig struct {
+	// Before is how long before the downscale the schedule sends the last call,
+	// for example 15m. The webhook accepts at most 24h.
+	// +required
+	Before metav1.Duration `json:"before"`
+
+	// Webhook is where the schedule sends the last call.
+	// +required
+	Webhook LastCallWebhook `json:"webhook"`
+}
+
+// LastCallWebhook names the receiver of a last call.
+type LastCallWebhook struct {
+	// Format is the JSON shape of the request body. The default generic shape
+	// suits any receiver that reads JSON.
+	// +kubebuilder:default=generic
+	// +optional
+	Format LastCallFormat `json:"format,omitempty"`
+
+	// SecretRef names the Secret of the receiver. For the slack-bot format, its token
+	// key holds the Slack bot token. For the other formats, its address key holds the
+	// webhook URL.
+	// +required
+	SecretRef LastCallSecretRef `json:"secretRef"`
+
+	// Channel is the Slack channel ID or name that the slack-bot format posts to, for
+	// example C0123456789 or #platform. The slack-bot format requires it. The other
+	// formats must leave it empty.
+	// +optional
+	Channel string `json:"channel,omitempty"`
+}
+
+// LastCallSecretRef names a Secret.
+type LastCallSecretRef struct {
+	// Name is the name of the Secret.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Name string `json:"name"`
+
+	// Namespace is the namespace of the Secret. A LightsOutSchedule must set it.
+	// A LightsOutNamespaceSchedule may leave it empty to read the Secret from its own
+	// namespace, or set the operator namespace to use a Secret that the cluster
+	// admin shares with every team.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+}
+
+// LastCallResult is the outcome of a last call.
+type LastCallResult string
+
+const (
+	// LastCallResultSent means the receiver answered with a 2xx status.
+	LastCallResultSent LastCallResult = "Sent"
+	// LastCallResultFailed means the schedule could not send the last call.
+	LastCallResultFailed LastCallResult = "Failed"
+)
+
+// LastCallStatus records the last call for one downscale.
+type LastCallStatus struct {
+	// DownscaleTime is the downscale that the last call announced. The schedule
+	// sends one last call for each downscale time.
+	// +required
+	DownscaleTime metav1.Time `json:"downscaleTime"`
+
+	// SentTime is when the schedule tried to send the last call.
+	// +required
+	SentTime metav1.Time `json:"sentTime"`
+
+	// Result is Sent or Failed.
+	// +required
+	Result LastCallResult `json:"result"`
+
+	// Message tells why the last call failed. It is empty after a sent last call.
+	// +optional
+	Message string `json:"message,omitempty"`
+}
+
 // LightsOutScheduleCore contains the shared scheduling fields used by both
 // LightsOutSchedule and LightsOutNamespaceSchedule.
 type LightsOutScheduleCore struct {
@@ -497,6 +592,12 @@ type LightsOutScheduleCore struct {
 	// +kubebuilder:default=false
 	// +optional
 	Rehearsal bool `json:"rehearsal,omitempty"`
+
+	// LastCall sends a webhook notice before each downscale. The notice names the
+	// namespaces and holds a kubectl command that keeps them on. A failed notice
+	// never blocks or delays the downscale.
+	// +optional
+	LastCall *LastCallConfig `json:"lastCall,omitempty"`
 
 	// WorkloadTypes specifies which workload types to manage
 	// If empty, all types are managed (Deployment, StatefulSet, CronJob)
@@ -659,6 +760,11 @@ type LightsOutScheduleStatus struct {
 	// spec.rehearsal is true.
 	// +optional
 	Rehearsal *RehearsalStatus `json:"rehearsal,omitempty"`
+
+	// LastCall records the most recent last call, sent or failed. It is absent
+	// until spec.lastCall makes its first attempt.
+	// +optional
+	LastCall *LastCallStatus `json:"lastCall,omitempty"`
 
 	// Conditions represent the current state of the schedule.
 	// +listType=map

@@ -1202,9 +1202,9 @@ var _ = Describe("Operator Integration", Serial, func() {
 // chosen so the next transition is far away in both directions, which keeps the
 // schedule in a fixed state for the duration of the assertion.
 func applySchedule(name, testNamespace string, tc operatorCase, up bool) {
-	upscale, downscale := "0 0 31 12 *", "0 0 1 1 *"
+	upscale, downscale := "0 0 31 12 *", "1 0 31 12 *"
 	if up {
-		upscale, downscale = "0 0 1 1 *", "0 0 31 12 *"
+		upscale, downscale = "1 0 31 12 *", "0 0 31 12 *"
 	}
 
 	includeOwned := ""

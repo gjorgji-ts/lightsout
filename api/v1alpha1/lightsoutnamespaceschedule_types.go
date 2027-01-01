@@ -92,6 +92,11 @@ type LightsOutNamespaceScheduleStatus struct {
 	// +optional
 	Rehearsal *RehearsalStatus `json:"rehearsal,omitempty"`
 
+	// LastCall records the most recent last call, sent or failed. It is absent
+	// until spec.lastCall makes its first attempt.
+	// +optional
+	LastCall *LastCallStatus `json:"lastCall,omitempty"`
+
 	// Conditions represent the current state of the schedule.
 	// +listType=map
 	// +listMapKey=type

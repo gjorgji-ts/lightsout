@@ -157,6 +157,15 @@ var (
 		[]string{labelSchedule},
 	)
 
+	// LastCallsTotal counts last calls by result: sent or failed.
+	LastCallsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "lightsout_lastcall_total",
+			Help: "Total number of last call notices, by result",
+		},
+		[]string{labelSchedule, labelResult},
+	)
+
 	// LastReconcileTime tracks the unix timestamp of the last successful reconciliation.
 	LastReconcileTime = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
@@ -188,6 +197,7 @@ func clearScheduleMetrics(scheduleLabel string) {
 	ScalingDurationSeconds.DeletePartialMatch(match)
 	StuckTerminatingPods.DeletePartialMatch(match)
 	RehearsalWorkloads.DeletePartialMatch(match)
+	LastCallsTotal.DeletePartialMatch(match)
 	LastReconcileTime.DeletePartialMatch(match)
 }
 
@@ -205,6 +215,7 @@ func init() {
 		ScalingDurationSeconds,
 		StuckTerminatingPods,
 		RehearsalWorkloads,
+		LastCallsTotal,
 		LastReconcileTime,
 	)
 }

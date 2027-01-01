@@ -55,4 +55,15 @@ const (
 	// again. Workload changes do not start a reconcile, so this refresh is the only
 	// thing that adds a new workload to the plan.
 	RehearsalRefreshInterval = 5 * time.Minute
+
+	// LastCallTimeout bounds one last call POST, connection included. The POST runs
+	// inside the reconcile, so a slow receiver must not hold the work queue for long.
+	LastCallTimeout = 10 * time.Second
+
+	// LastCallKeepOn is how long past the downscale the keep-on command in a last call
+	// holds the namespaces up. A person who needs more time edits the command.
+	LastCallKeepOn = 2 * time.Hour
+
+	// LastCallMaxBefore is the longest spec.lastCall.before the webhook accepts.
+	LastCallMaxBefore = 24 * time.Hour
 )

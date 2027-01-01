@@ -348,6 +348,64 @@ spec:
                   means, such as an operator-specific pause or suspend annotation. Nothing
                   then fights the scaling.
                 type: boolean
+              lastCall:
+                description: |-
+                  LastCall sends a webhook notice before each downscale. The notice names the
+                  namespaces and holds a kubectl command that keeps them on. A failed notice
+                  never blocks or delays the downscale.
+                properties:
+                  before:
+                    description: |-
+                      Before is how long before the downscale the schedule sends the last call,
+                      for example 15m. The webhook accepts at most 24h.
+                    type: string
+                  webhook:
+                    description: Webhook is where the schedule sends the last call.
+                    properties:
+                      channel:
+                        description: |-
+                          Channel is the Slack channel ID or name that the slack-bot format posts to, for
+                          example C0123456789 or #platform. The slack-bot format requires it. The other
+                          formats must leave it empty.
+                        type: string
+                      format:
+                        default: generic
+                        description: |-
+                          Format is the JSON shape of the request body. The default generic shape
+                          suits any receiver that reads JSON.
+                        enum:
+                        - generic
+                        - slack
+                        - slack-bot
+                        - teams
+                        type: string
+                      secretRef:
+                        description: |-
+                          SecretRef names the Secret of the receiver. For the slack-bot format, its token
+                          key holds the Slack bot token. For the other formats, its address key holds the
+                          webhook URL.
+                        properties:
+                          name:
+                            description: Name is the name of the Secret.
+                            minLength: 1
+                            type: string
+                          namespace:
+                            description: |-
+                              Namespace is the namespace of the Secret. A LightsOutSchedule must set it.
+                              A LightsOutNamespaceSchedule may leave it empty to read the Secret from its own
+                              namespace, or set the operator namespace to use a Secret that the cluster
+                              admin shares with every team.
+                            type: string
+                        required:
+                        - name
+                        type: object
+                    required:
+                    - secretRef
+                    type: object
+                required:
+                - before
+                - webhook
+                type: object
               lightsOff:
                 description: |-
                   LightsOff lists date ranges in which the schedule stays down, whatever the
@@ -586,6 +644,34 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              lastCall:
+                description: |-
+                  LastCall records the most recent last call, sent or failed. It is absent
+                  until spec.lastCall makes its first attempt.
+                properties:
+                  downscaleTime:
+                    description: |-
+                      DownscaleTime is the downscale that the last call announced. The schedule
+                      sends one last call for each downscale time.
+                    format: date-time
+                    type: string
+                  message:
+                    description: Message tells why the last call failed. It is empty
+                      after a sent last call.
+                    type: string
+                  result:
+                    description: Result is Sent or Failed.
+                    type: string
+                  sentTime:
+                    description: SentTime is when the schedule tried to send the last
+                      call.
+                    format: date-time
+                    type: string
+                required:
+                - downscaleTime
+                - result
+                - sentTime
+                type: object
               lastDownscaleTime:
                 description: LastDownscaleTime is the last time workloads were scaled
                   down.

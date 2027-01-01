@@ -19,6 +19,7 @@ package webhook
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -59,7 +60,7 @@ var _ admission.Validator[*lightsoutv1alpha1.LightsOutNamespaceSchedule] = &Ligh
 // ValidateCreate implements admission.Validator.
 func (v *LightsOutNamespaceScheduleValidator) ValidateCreate(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (admission.Warnings, error) {
 	lightsoutnamespaceschedulelog.Info("Received create validation request", "name", schedule.Name, "namespace", schedule.Namespace)
-	if err := ValidateScheduleCore(&schedule.Spec.LightsOutScheduleCore); err != nil {
+	if err := validateNamespaceScheduleSpec(schedule); err != nil {
 		return nil, err
 	}
 	warnings := v.checkGlobalScheduleOverlap(ctx, schedule)
@@ -70,7 +71,7 @@ func (v *LightsOutNamespaceScheduleValidator) ValidateCreate(ctx context.Context
 // ValidateUpdate implements admission.Validator.
 func (v *LightsOutNamespaceScheduleValidator) ValidateUpdate(ctx context.Context, oldSchedule, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (admission.Warnings, error) {
 	lightsoutnamespaceschedulelog.Info("Received update validation request", "name", schedule.Name, "namespace", schedule.Namespace)
-	if err := ValidateScheduleCore(&schedule.Spec.LightsOutScheduleCore); err != nil {
+	if err := validateNamespaceScheduleSpec(schedule); err != nil {
 		return nil, err
 	}
 	warnings := v.checkGlobalScheduleOverlap(ctx, schedule)
@@ -81,6 +82,18 @@ func (v *LightsOutNamespaceScheduleValidator) ValidateUpdate(ctx context.Context
 // ValidateDelete implements admission.Validator.
 func (v *LightsOutNamespaceScheduleValidator) ValidateDelete(ctx context.Context, schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) (admission.Warnings, error) {
 	return nil, nil
+}
+
+// validateNamespaceScheduleSpec checks the shared fields, then the rules that differ
+// for a namespaced schedule.
+func validateNamespaceScheduleSpec(schedule *lightsoutv1alpha1.LightsOutNamespaceSchedule) error {
+	if err := ValidateScheduleCore(&schedule.Spec.LightsOutScheduleCore); err != nil {
+		return err
+	}
+	if errs := validateLastCallSecretNamespace(schedule.Spec.LastCall, false, os.Getenv(constants.PodNamespaceEnv)); len(errs) > 0 {
+		return errs.ToAggregate()
+	}
+	return nil
 }
 
 // checkGlobalScheduleOverlap warns if any LightsOutSchedule already claims this namespace.
